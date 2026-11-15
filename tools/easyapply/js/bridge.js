@@ -6,7 +6,8 @@
 // Phone browsers pause the Teletalk tab while this tab is in front, so this tab never waits for a message
 // from it. The request comes in the URL (after the #):
 //   a = get | token | save     o = the Teletalk page's origin     n = nonce to echo back
-//   save only: iv, d = the captured form data, encrypted with the token (see below)
+//   save only: iv, d = the captured form data, encrypted with the token (see below);
+//              from a plain-http page (no browser encryption there): tk = the token, d = the data
 // The answer is posted to the opener with targetOrigin = o. The browser delivers it only if the opener
 // really is that origin, so naming a Teletalk origin from some other site gets that site nothing.
 // "save" writes into this browser, so it needs proof that it comes from a Teletalk page: the token, a
@@ -15,9 +16,15 @@
 import { store } from './store.js?v=1';
 
 const TELETALK = /^https:\/\/([a-z0-9-]+\.)+teletalk\.com\.bd$/;
+// Some Teletalk sites only work over plain http (they even send https visitors back to http). On those,
+// anyone on the same network could change the page, so the details are only sent after the user presses
+// a button in this tab — a changed page cannot press it.
+const TELETALK_HTTP = /^http:\/\/([a-z0-9-]+\.)+teletalk\.com\.bd$/;
 const DEV = ['localhost', '127.0.0.1'].includes(location.hostname);
 const LOCAL = /^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/;
-const allowed = (origin) => TELETALK.test(origin) || (DEV && LOCAL.test(origin));
+const DEV_HTTP = /^http:\/\/([a-z0-9-]+\.)+teletalk\.com\.bd:\d+$/; // tests: a pretend http Teletalk site
+const insecure = (origin) => TELETALK_HTTP.test(origin) || (DEV && DEV_HTTP.test(origin));
+const allowed = (origin) => TELETALK.test(origin) || insecure(origin) || (DEV && LOCAL.test(origin));
 
 const $ = (id) => document.getElementById(id);
 function say(bn, en, { bad = false, openApp = false } = {}) {
@@ -105,11 +112,29 @@ async function main() {
     const pending = (await store.get('pendingImport')) || null;
     const meta = (await store.get('meta')) || {};
     const chosen = profile || pending;
-    reply({ type: 'easyapply:profile', profile: chosen, source: profile ? 'profile' : pending ? 'pending' : 'none', lang: lang(), pendingSync: !!meta.pendingSync, token });
-    if (chosen) {
-      say('তথ্য পাঠানো হয়েছে। টেলিটকের ট্যাবে ফিরে যাচ্ছি…', 'Details sent. Going back to Teletalk…');
-      finish();
-    } else {
+    const send = () => {
+      reply({ type: 'easyapply:profile', profile: chosen, source: profile ? 'profile' : pending ? 'pending' : 'none', lang: lang(), pendingSync: !!meta.pendingSync, token });
+      if (chosen) {
+        say('তথ্য পাঠানো হয়েছে। টেলিটকের ট্যাবে ফিরে যাচ্ছি…', 'Details sent. Going back to Teletalk…');
+        finish();
+      }
+    };
+    if (chosen && insecure(origin)) {
+      const host = new URL(origin).host;
+      say(`${host} সাইটটি নিরাপদ সংযোগ (https) ব্যবহার করে না, তাই EasyApply আপনাকে জিজ্ঞেস না করে তথ্য পাঠায় না। ফর্ম পূরণ করতে নিচের বোতামটি চাপুন।`, `${host} does not use a secure (https) connection, so EasyApply asks before sending your details. Press the button to fill the form.`);
+      const go = $('go');
+      go.hidden = false;
+      go.onclick = () => {
+        go.hidden = true;
+        $('cancel').hidden = true;
+        send();
+      };
+      $('cancel').hidden = false;
+      $('cancel').onclick = () => window.close();
+      return;
+    }
+    send();
+    if (!chosen) {
       say('এই ব্রাউজারে কোনো প্রোফাইল নেই। এই ব্রাউজারেই EasyApply খুলে Google দিয়ে সাইন ইন করুন, তারপর আবার চেষ্টা করুন।', 'No profile in this browser. Open EasyApply in this same browser and sign in with Google, then try again.', { bad: true, openApp: true });
     }
   } else if (action === 'token') {
@@ -117,7 +142,15 @@ async function main() {
     say('টেলিটকের ট্যাবে ফিরে বোতামটি আরেকবার চাপুন।', 'Go back to the Teletalk tab and press the button once more.');
     finish();
   } else if (action === 'save') {
-    const cap = await unseal(token, q.get('iv') || '', q.get('d') || '');
+    // Plain-http pages have no browser encryption (crypto.subtle), so they show the token itself instead.
+    let cap = null;
+    if (q.get('tk')) {
+      try {
+        if (q.get('tk') === token) cap = JSON.parse(new TextDecoder().decode(b64u.dec(q.get('d') || '')));
+      } catch {
+        cap = null;
+      }
+    } else cap = await unseal(token, q.get('iv') || '', q.get('d') || '');
     if (!cap) {
       reply({ type: 'easyapply:token', token }); // out-of-date token: hand out the current one, ask again
       say('টেলিটকের ট্যাবে ফিরে বোতামটি আরেকবার চাপুন।', 'Go back to the Teletalk tab and press the button once more.');

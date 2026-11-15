@@ -2,7 +2,7 @@
 // Google Drive (app data folder) holds the profile; IndexedDB keeps a device copy for the bookmark.
 
 import { store } from './store.js?v=1';
-import * as drive from './drive.js?v=1';
+import * as drive from './drive.js?v=2';
 import { SECTIONS, JOB_FIELDS, isShown, optionsOf, validateProfile, optionText, OPTION_BN } from './schema.js?v=2';
 import { emptyProfile, PROFILE_VERSION } from './fields.js?v=2';
 import { SPECS, loadImage, Cropper, cleanSignature, colourfulness, encodeJpeg, blobToBase64 } from './image.js?v=2';
@@ -81,7 +81,39 @@ function changed() {
   setStatus('dirty');
 }
 
-async function saveNow() {
+/**
+ * Renew Google access. Google only gives a web page one hour at a time, and renewing goes through Google's
+ * own window (it opens and closes by itself). Browsers allow that window from a tap or key press, so
+ * call this straight from one. One renewal at a time: callers share it.
+ */
+let renewing = null;
+function renewAccess() {
+  if (!renewing) {
+    const p = doRenew();
+    renewing = p;
+    p.catch(() => {}).then(() => (renewing = null));
+  }
+  return renewing;
+}
+
+async function doRenew() {
+  await drive.signIn();
+  const acc = await drive.fetchAccount();
+  if (meta.account?.email && acc.email !== meta.account.email) {
+    drive.signOut();
+    throw new Error(t(`অন্য অ্যাকাউন্ট (${acc.email}) বেছেছেন। ${meta.account.email} দিয়ে ঢুকুন।`, `You picked another account (${acc.email}). Use ${meta.account.email}.`));
+  }
+  meta.account = acc;
+}
+
+/**
+ * Save: at once in this browser (the copy the bookmark uses), then to Google Drive in the background.
+ * Google access lasts about an hour; when it has run out, the tap on Save renews it (Google's window
+ * opens and closes by itself), so one tap is always enough.
+ */
+async function saveNow(renew) {
+  if (!(renew instanceof Promise)) renew = drive.hasToken() ? null : renewAccess(); // before any await: tied to the tap
+  renew?.catch(() => {});
   clearTimeout(draftTimer);
   profile.updatedAt = new Date().toISOString();
   await store.set('profile', profile);
@@ -91,48 +123,99 @@ async function saveNow() {
   meta.pendingSync = true; // saved here, Drive next
   await saveMeta();
   renderBanners();
-  return pushNow();
-}
-
-/** Send the saved copy (never an unsaved draft) to Drive. */
-async function pushNow() {
-  if (!drive.hasToken()) return setStatus(dirty ? 'dirty' : 'needSignIn');
   setStatus('syncing');
-  try {
-    await drive.writeProfile((await store.get('profile')) || profile);
-    meta.pendingSync = false;
-    meta.lastSyncedAt = new Date().toISOString();
-    await saveMeta();
-    setStatus(dirty ? 'dirty' : 'synced');
-  } catch (e) {
-    driveFailed(e);
+  if (renew) {
+    try {
+      await renew;
+      await saveMeta();
+    } catch (e) {
+      return setStatus('needSignIn', e.message);
+    }
   }
+  return sync();
 }
 
-async function pull() {
+// meta.driveAt = updatedAt of the Drive copy this browser last matched. If Drive holds something else,
+// another device saved in the meantime.
+let conflict = null; // the Drive copy, while the user decides which one to keep
+let syncChain = Promise.resolve();
+
+/** Bring this browser and Drive in step: send a save that is waiting, or take what another device saved. */
+function sync(opts) {
+  const run = syncChain.then(() => syncOnce(opts));
+  syncChain = run.catch(() => undefined);
+  return run;
+}
+
+async function syncOnce({ keepMine = false } = {}) {
   if (!drive.hasToken()) return setStatus(dirty ? 'dirty' : meta.pendingSync ? 'needSignIn' : 'idle');
-  setStatus('syncing');
+  if (!dirty) setStatus('syncing');
   try {
     const remote = await drive.readProfile();
     const saved = await store.get('profile');
-    if (meta.pendingSync) return pushNow(); // saved here, not yet in Drive
-    if (!remote) return saved?.updatedAt ? pushNow() : setStatus(dirty ? 'dirty' : 'idle');
-    if (remote.updatedAt && remote.updatedAt !== saved?.updatedAt) {
-      if (!saved?.updatedAt || remote.updatedAt > saved.updatedAt) {
-        // Saved from another device: take it, unless the user is in the middle of editing here.
-        await store.set('profile', normalize(remote));
-        if (!dirty) {
-          profile = normalize(remote);
-          renderAll();
-        }
-      } else return pushNow();
+    const remoteAt = remote?.updatedAt || '';
+    const differs = !!remote && remoteAt !== (saved?.updatedAt || '');
+    const moved = differs && remoteAt !== (meta.driveAt || ''); // changed by another device since we last matched
+    if (moved && (meta.pendingSync || dirty) && !keepMine) {
+      // Both sides changed. Never overwrite either one silently.
+      conflict = normalize(remote);
+      await renderBanners();
+      $('#banners').scrollIntoView({ block: 'start', behavior: 'smooth' });
+      return setStatus(dirty ? 'dirty' : 'conflict');
     }
+    conflict = null;
+    let again = false;
+    if (meta.pendingSync && saved) {
+      await drive.writeProfile(saved);
+      meta.driveAt = saved.updatedAt || '';
+      // Saved again while that was uploading? Then the newer save is still waiting (its own sync is queued).
+      again = ((await store.get('profile'))?.updatedAt || '') !== meta.driveAt;
+    } else if (differs && !dirty) {
+      // Saved from another device: take it.
+      profile = normalize(remote);
+      await store.set('profile', profile);
+      meta.driveAt = remoteAt;
+      touched.clear();
+      renderAll();
+    } else if (!remote && saved?.updatedAt) {
+      await drive.writeProfile(saved);
+      meta.driveAt = saved.updatedAt;
+    } else meta.driveAt = remoteAt;
+    meta.pendingSync = again;
     meta.lastSyncedAt = new Date().toISOString();
     await saveMeta();
-    setStatus(dirty ? 'dirty' : 'synced');
+    renderBanners();
+    setStatus(dirty ? 'dirty' : again ? 'syncing' : 'synced');
   } catch (e) {
     driveFailed(e);
   }
+}
+
+/** The user chose between this browser's copy and the one another device put in Drive. */
+async function resolveConflict(useDrive) {
+  const remote = conflict;
+  if (!remote) return;
+  conflict = null;
+  if (useDrive) {
+    clearTimeout(draftTimer);
+    profile = remote;
+    await store.set('profile', profile);
+    await store.del('draft');
+    dirty = false;
+    draftRestored = false;
+    meta.pendingSync = false;
+    meta.driveAt = remote.updatedAt || '';
+    meta.lastSyncedAt = new Date().toISOString();
+    await saveMeta();
+    touched.clear();
+    renderAll();
+    return setStatus('synced');
+  }
+  meta.driveAt = remote.updatedAt || ''; // seen it; this browser's copy wins
+  await saveMeta();
+  renderBanners();
+  if (meta.pendingSync) return sync({ keepMine: true });
+  setStatus(dirty ? 'dirty' : 'idle');
 }
 
 async function discardDraft() {
@@ -152,18 +235,37 @@ function driveFailed(e) {
   else setStatus('error', e?.message || String(e));
 }
 
+// The user should not have to think about the one-hour limit. When access has run out the app renews it
+// by itself: it tries when the page opens or comes back (works where the browser allows pop-ups for this
+// site), and otherwise on the next tap anywhere on the page. Save does the same (see saveNow).
+let autoTried = false; // tried without a tap since access ran out
+let tapTries = 0; // tried from a tap since access ran out (stop after 2: the user may be closing the window)
+function autoRenew(fromTap) {
+  if (!meta.account || $('#app').hidden || drive.hasToken() || renewing) return;
+  if (fromTap ? tapTries >= 2 : autoTried) return;
+  if (fromTap) tapTries++;
+  else autoTried = true;
+  renewAccess().then(
+    async () => {
+      autoTried = false;
+      tapTries = 0;
+      await saveMeta();
+      renderBanners();
+      await sync();
+    },
+    () => renderBanners(), // blocked or closed: the banner and the Save button still offer it
+  );
+}
+
 /** Renew Google access from a tap, then sync. */
 async function reconnect() {
   try {
-    await drive.signIn(); // first statement: keeps the popup tied to the tap
-    const acc = await drive.fetchAccount();
-    if (meta.account?.email && acc.email !== meta.account.email) {
-      drive.signOut();
-      return setStatus('error', t(`অন্য অ্যাকাউন্ট (${acc.email}) বেছেছেন। ${meta.account.email} দিয়ে ঢুকুন।`, `You picked another account (${acc.email}). Use ${meta.account.email}.`));
-    }
-    meta.account = acc;
+    await renewAccess(); // first statement: keeps the popup tied to the tap
+    autoTried = false;
+    tapTries = 0;
     await saveMeta();
-    await pull();
+    renderBanners();
+    await sync();
   } catch (e) {
     setStatus('error', e.message);
   }
@@ -181,7 +283,7 @@ function setStatus(state, detail = '') {
   btn.hidden = false;
   btn.disabled = false;
   btn.className = 'btn primary';
-  btn.onclick = saveNow;
+  btn.onclick = () => saveNow();
   btn.textContent = t('সেভ করুন', 'Save');
   const when = meta.lastSyncedAt ? ' · ' + timeAgo(meta.lastSyncedAt) : '';
   switch (state) {
@@ -190,8 +292,13 @@ function setStatus(state, detail = '') {
       el.textContent = t('● সেভ করা হয়নি এমন পরিবর্তন আছে', '● You have unsaved changes');
       break;
     case 'syncing':
-      el.textContent = t('সেভ হচ্ছে…', 'Saving…');
-      btn.textContent = t('সেভ হচ্ছে…', 'Saving…');
+      el.textContent = meta.pendingSync ? t('এই ডিভাইসে সেভ হয়েছে · Google Drive-এ পাঠানো হচ্ছে…', 'Saved on this device · sending to Google Drive…') : t('Google Drive দেখা হচ্ছে…', 'Checking Google Drive…');
+      btn.textContent = meta.pendingSync ? t('সেভ হচ্ছে…', 'Saving…') : t('সেভ করুন', 'Save');
+      btn.disabled = true;
+      break;
+    case 'conflict':
+      el.classList.add('warn');
+      el.textContent = t('অন্য ডিভাইস থেকে Drive-এ ভিন্ন তথ্য সেভ করা আছে — উপরে বেছে নিন', 'Another device saved different details to Drive — choose above');
       btn.disabled = true;
       break;
     case 'synced':
@@ -202,7 +309,7 @@ function setStatus(state, detail = '') {
       break;
     case 'needSignIn':
       el.classList.add('warn');
-      el.textContent = meta.pendingSync ? t('এই ডিভাইসে সেভ হয়েছে, Google Drive-এ এখনো নয়', 'Saved on this device, not yet in Google Drive') : t('Google Drive সংযোগ বিচ্ছিন্ন', 'Google Drive disconnected');
+      el.textContent = (meta.pendingSync ? t('এই ডিভাইসে সেভ হয়েছে, Google Drive-এ এখনো নয়', 'Saved on this device, not yet in Google Drive') : t('Google Drive সংযোগ বিচ্ছিন্ন', 'Google Drive disconnected')) + (detail ? ' — ' + detail : '');
       btn.textContent = meta.pendingSync ? t('Drive-এ সেভ করুন', 'Save to Drive') : t('Drive সংযোগ দিন', 'Connect Drive');
       btn.onclick = reconnect;
       break;
@@ -210,7 +317,7 @@ function setStatus(state, detail = '') {
       el.classList.add('bad');
       el.textContent = t('Drive-এ সেভ হয়নি: ', 'Not saved to Drive: ') + detail;
       btn.textContent = t('আবার চেষ্টা', 'Retry');
-      btn.onclick = () => (dirty ? saveNow() : drive.hasToken() ? pushNow() : reconnect());
+      btn.onclick = () => (dirty ? saveNow() : drive.hasToken() ? sync() : reconnect());
       break;
     default: // idle: nothing changed since the last save
       el.textContent = meta.lastSyncedAt ? t('✓ সব সেভ করা আছে', '✓ Everything is saved') + when : t('তথ্য লিখে “সেভ করুন” চাপুন', 'Fill in your details, then press Save');
@@ -257,6 +364,7 @@ async function onSignIn() {
       meta.pendingSync = false;
       meta.lastSyncedAt = new Date().toISOString();
     }
+    meta.driveAt = remote?.updatedAt || '';
     await store.set('profile', profile);
     await store.del('draft');
     dirty = false;
@@ -313,8 +421,30 @@ async function renderBanners() {
     d.innerHTML = `<p><b>${t('আগের সেভ না করা পরিবর্তনগুলো ফিরিয়ে আনা হয়েছে', 'Your unsaved changes from last time are back')}</b></p>
       <p class="small">${t('রাখতে চাইলে “সেভ করুন” চাপুন, না চাইলে বাদ দিন।', 'Press Save to keep them, or discard them.')}</p>
       <div class="row"><button class="btn primary" type="button" data-act="save">${t('সেভ করুন', 'Save')}</button><button class="btn secondary" type="button" data-act="drop">${t('বাদ দিন', 'Discard')}</button></div>`;
-    d.querySelector('[data-act=save]').onclick = saveNow;
+    d.querySelector('[data-act=save]').onclick = () => saveNow();
     d.querySelector('[data-act=drop]').onclick = discardDraft;
+    box.appendChild(d);
+  }
+  if (conflict) {
+    const d = document.createElement('div');
+    d.className = 'banner';
+    d.id = 'conflictBanner';
+    const at = conflict.updatedAt ? ` (${timeAgo(conflict.updatedAt)})` : '';
+    d.innerHTML = `<p><b>${t('অন্য ডিভাইস থেকে Google Drive-এ ভিন্ন তথ্য সেভ করা হয়েছে', 'Another device saved different details to Google Drive')}</b><span class="small muted">${esc(at)}</span></p>
+      <p class="small">${t('কোনটি রাখবেন? অন্যটি মুছে যাবে।', 'Which one do you want to keep? The other one is replaced.')}</p>
+      <div class="row"><button class="btn primary" type="button" data-act="theirs">${t('Drive-এর তথ্য নিন', 'Use the Drive copy')}</button><button class="btn secondary" type="button" data-act="mine">${t('এই ডিভাইসের তথ্য রাখুন', 'Keep this device’s copy')}</button></div>`;
+    d.querySelector('[data-act=theirs]').onclick = () => resolveConflict(true);
+    d.querySelector('[data-act=mine]').onclick = () => resolveConflict(false);
+    box.appendChild(d);
+  } else if (meta.account && !drive.hasToken()) {
+    // Google access has run out (it lasts about an hour). Until it is renewed we cannot see what other devices saved.
+    const d = document.createElement('div');
+    d.className = 'banner info';
+    d.id = 'connectBanner';
+    d.innerHTML = `<p><b>${t('Google Drive-এর সাথে সংযোগ নেই', 'Not connected to Google Drive right now')}</b></p>
+      <p class="small">${t('পেজের যেকোনো জায়গায় চাপলেই আবার সংযোগ হয়ে যাবে (Google-এর একটি জানালা খুলে নিজে থেকেই বন্ধ হবে)। তখন অন্য ডিভাইসে সেভ করা তথ্যও চলে আসবে।', 'It reconnects by itself on your next tap on the page (a Google window opens and closes on its own). What you saved on other devices comes in then.')}</p>
+      <div class="row"><button class="btn primary" type="button" data-act="connect">${t('Drive থেকে সর্বশেষ তথ্য আনুন', 'Get the latest from Drive')}</button></div>`;
+    d.querySelector('[data-act=connect]').onclick = reconnect;
     box.appendChild(d);
   }
   const imp = await store.get('pendingImport');
@@ -660,6 +790,8 @@ async function openEditor(card, kind, file) {
     const out = cropper.output();
     if (kind === 'signature' && $('.m-clean', card).checked) cleanSignature(out);
     if (kind === 'photo' && colourfulness(out) < 0.035 && !confirm(t('ছবিটি সাদাকালো মনে হচ্ছে। টেলিটক রঙিন ছবি চায়। তবুও সেভ করবেন?', 'This photo looks black and white. Teletalk needs a colour photo. Save anyway?'))) return;
+    const renew = drive.hasToken() ? null : renewAccess(); // now, while the tap still counts
+    renew?.catch(() => {});
     btn.disabled = true;
     try {
       const blob = await encodeJpeg(out, spec);
@@ -670,7 +802,7 @@ async function openEditor(card, kind, file) {
       m.hidden = false;
       m.className = 'msg ok m-msg';
       m.textContent = kind === 'photo' ? t('ছবি সেভ হয়েছে। আজ তোলা না হলে নিচে তারিখ ঠিক করুন।', 'Photo saved. If it was not taken today, fix the date.') : t('স্বাক্ষর সেভ হয়েছে।', 'Signature saved.');
-      await saveNow(); // "Save this" saves for real, like the Save button
+      await saveNow(renew || undefined); // "Save this" saves for real, like the Save button
     } catch (e) {
       btn.disabled = false;
       msg.hidden = false;
@@ -749,7 +881,7 @@ function wire() {
   });
   $('#syncNowBtn').onclick = () => {
     toggleMenu(false);
-    if (drive.hasToken()) pull();
+    if (drive.hasToken()) sync();
     else reconnect();
   };
   $('#signOutBtn').onclick = onSignOut;
@@ -771,6 +903,12 @@ function wire() {
   };
   document.addEventListener('visibilitychange', () => {
     if (document.hidden && meta.account) keepDraft();
+    else if (!document.hidden) comeBack();
+  });
+  window.addEventListener('online', comeBack);
+  // Access run out: renew on the next tap on the page (buttons that renew by themselves are left alone).
+  document.addEventListener('click', (e) => {
+    if (!e.target.closest('button, a, #accountMenu')) autoRenew(true);
   });
   // Leaving with unsaved edits: the browser asks first (the draft is kept either way).
   window.addEventListener('beforeunload', (e) => {
@@ -788,6 +926,19 @@ function wire() {
   });
 }
 
+/** Back on this tab (or back online): pick up what another device saved, or send a save that is waiting. */
+let lastCheck = 0;
+function comeBack() {
+  if (!meta.account || $('#app').hidden) return;
+  if (!drive.hasToken()) {
+    renderBanners(); // shows "Get the latest from Drive" in case the browser blocks the automatic renewal
+    return autoRenew(false);
+  }
+  if (statusState === 'syncing' || conflict || Date.now() - lastCheck < 15000) return;
+  lastCheck = Date.now();
+  sync();
+}
+
 async function boot() {
   applyLang();
   wire();
@@ -795,6 +946,8 @@ async function boot() {
   meta = (await store.get('meta')) || {};
   const cached = await store.get('profile');
   if (cached) profile = normalize(cached);
+  // Copies saved before driveAt existed: in step with Drive if the last save got there.
+  if (meta.driveAt === undefined && meta.lastSyncedAt && !meta.pendingSync) meta.driveAt = cached?.updatedAt || '';
   const draft = await store.get('draft');
   if (draft && meta.account) {
     profile = normalize(draft);
@@ -808,8 +961,10 @@ async function boot() {
   } catch {
     selectTab('profile');
   }
-  if (drive.hasToken()) pull();
-  else setStatus(dirty ? 'dirty' : meta.pendingSync ? 'needSignIn' : 'idle');
+  lastCheck = Date.now();
+  if (drive.hasToken()) sync();
+  else drive.loadGis().then(() => autoRenew(false), () => {});
+  if (!drive.hasToken()) setStatus(dirty ? 'dirty' : meta.pendingSync ? 'needSignIn' : 'idle');
 }
 
 boot();

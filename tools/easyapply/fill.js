@@ -6,7 +6,7 @@ import { FLAT, EDU_LEVELS, EDU_PARTS, OTHER_CODE, hasLevel, gpaMax } from './js/
 import { checkEligibility, photoChecks, bnNum } from './js/eligibility.js?v=2';
 
 const HERE = new URL('./', import.meta.url);
-const BRIDGE_URL = new URL('bridge.html?v=3', HERE).href;
+const BRIDGE_URL = new URL('bridge.html?v=4', HERE).href;
 const BRIDGE_ORIGIN = new URL(BRIDGE_URL).origin;
 const APP_URL = HERE.href;
 
@@ -55,6 +55,8 @@ const b64u = {
 
 /** Encrypt with the token, so the URL (and browser history) never holds readable personal data. */
 async function seal(token, obj) {
+  // Plain-http Teletalk pages have no crypto.subtle; there the token itself is the proof (see bridge.js).
+  if (!crypto.subtle) return { tk: token, d: b64u.enc(new TextEncoder().encode(JSON.stringify(obj))) };
   const key = await crypto.subtle.importKey('raw', b64u.dec(token), 'AES-GCM', false, ['encrypt']);
   const iv = crypto.getRandomValues(new Uint8Array(12));
   const ct = await crypto.subtle.encrypt({ name: 'AES-GCM', iv }, key, new TextEncoder().encode(JSON.stringify(obj)));
@@ -97,7 +99,7 @@ function askBridge(action, extra = {}, win = null) {
       cleanup();
       reject(new Error('timeout'));
     };
-    timer = setTimeout(fail, 45000);
+    timer = setTimeout(fail, 180000); // on http sites the bridge waits for the user to press a button
     // Tab closed by hand without an answer: don't keep the button spinning.
     watch = setInterval(() => {
       if (win.closed) {

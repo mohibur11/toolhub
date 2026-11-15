@@ -2,7 +2,7 @@
 // - Sign-in uses Google's popup (always started by a tap, so browsers allow it).
 // - The profile is one JSON file in Drive's hidden "app data" folder: only EasyApply (with the user's
 //   permission) can read it, and only from the user's account. EasyApply has no server.
-// - Token lasts about an hour; after that a tap on "Sync" renews it.
+// - Token lasts about an hour; after that the next tap on Save (or "Connect") renews it.
 // Pattern ported from fairshare/frontend/src/google/auth.ts and api.ts.
 // Dev: on localhost, add ?mock=1 to use a fake Drive kept in this browser (no Google project needed).
 
@@ -40,7 +40,11 @@ const ls = {
 };
 
 let current = ls.get(TOKEN_KEY);
-export const hasToken = (minMs = 30000) => MOCK || (!!current && current.expiresAt - Date.now() > minMs);
+// Test hook (mock only): sessionStorage easyapply.mockNoToken = 1 acts like Google access that has run out.
+const mockExpired = () => sessionStorage.getItem('easyapply.mockNoToken') === '1';
+let mockTapAt = 0;
+if (MOCK) for (const ev of ['click', 'keydown']) window.addEventListener(ev, (e) => e.isTrusted && (mockTapAt = Date.now()), true);
+export const hasToken = (minMs = 30000) => (MOCK ? !mockExpired() : !!current && current.expiresAt - Date.now() > minMs);
 
 export class DriveError extends Error {
   constructor(status, message) {
@@ -76,7 +80,10 @@ let pending = null;
 /** Sign in (or renew) with Google's popup. Must be called straight from a tap. */
 export function signIn({ chooseAccount = false } = {}) {
   if (MOCK) {
+    // Like a real browser: without a tap or key press, the sign-in window is blocked.
+    if (mockExpired() && Date.now() - mockTapAt > 2000) return Promise.reject(new Error("The browser blocked Google's sign-in window. Allow pop-ups and try again."));
     ls.set(HINT_KEY, 'test.user@example.com');
+    sessionStorage.removeItem('easyapply.mockNoToken');
     return Promise.resolve();
   }
   return new Promise((resolve, reject) => {

@@ -18,6 +18,8 @@
   p { margin:6px 0; color:var(--muted); font-size:14px; line-height:1.55; }
   .en { font-size:12.5px; }
   .bad h1 { color:var(--bad); }
+  button.btn { display:block; width:100%; margin-top:14px; padding:13px 16px; border:0; border-radius:10px; background:var(--accent); color:#fff; font:inherit; font-weight:600; font-size:16px; cursor:pointer; }
+  button.btn.quiet { background:transparent; color:var(--muted); font-weight:500; margin-top:6px; }
   a.btn { display:inline-block; margin-top:14px; padding:10px 16px; border-radius:10px; background:var(--accent); color:#fff; text-decoration:none; font-weight:600; }
 </style>
 </head>
@@ -27,8 +29,10 @@
   <h1 id="title">EasyApply</h1>
   <p id="bn">এক মুহূর্ত…</p>
   <p class="en" id="en">One moment…</p>
+  <button class="btn" id="go" type="button" hidden>তথ্য পাঠান · Send my details</button>
+  <button class="btn quiet" id="cancel" type="button" hidden>বাতিল · Cancel</button>
   <a class="btn" id="open" href="./" hidden>EasyApply খুলুন · Open EasyApply</a>
 </div>
-<script type="module" src="js/bridge.js?v=3"></script>
+<script type="module" src="js/bridge.js?v=4"></script>
 </body>
 </html>
