@@ -155,31 +155,24 @@ function ExpenseForm({ d, existing }: { d: GroupDetail; existing?: Expense }) {
     : 0;
   const restCount = members.filter((m) => included.has(m.email)).length;
 
-  /** Sub-line under a person in the Amounts list, e.g. "owes ৳300 · ৳150 own + ৳150 of the rest". */
-  const exactLine = (email: string) => {
-    const total = shareOf(email);
-    if (!total) return undefined;
-    const own = toMinor(values.EXACT[email] ?? '', cur);
-    const extra = total - (Number.isInteger(own) ? own : 0);
-    if (extra <= 0 || extra === total) return `owes ${formatMoney(total, cur)}`;
-    return `owes ${formatMoney(total, cur)} · ${formatMoney(total - extra, cur)} own + ${formatMoney(extra, cur)} of the rest`;
-  };
-
+  /** A problem with the split, explained right under it (the same check also blocks saving). */
   const remaining = (() => {
     if (!amountOk) return null;
     if (method === 'EXACT') {
-      if (exactLeft < 0) return `${formatMoney(-exactLeft, cur)} over the total`;
-      if (exactLeft > 0 && restCount === 0) return `${formatMoney(exactLeft, cur)} left. Tick who shares it, or type more amounts.`;
+      if (exactLeft < 0) return `The amounts are ${formatMoney(-exactLeft, cur)} more than the total. Lower some of them.`;
+      if (exactLeft > 0 && restCount === 0) return `${formatMoney(exactLeft, cur)} isn't assigned yet. Tick who shares it, or type more amounts.`;
       return null;
     }
     if (method === 'PERCENT') {
       const left = Math.round((100 - splitInputs.reduce((a, s) => a + (s.value ?? 0), 0)) * 100) / 100;
-      return left === 0 ? null : `${Math.abs(left)}% ${left > 0 ? 'left' : 'over'}`;
+      return left === 0 ? null : left > 0 ? `${left}% still to assign.` : `${-left}% over 100%. Lower some percentages.`;
     }
     return null;
   })();
 
   const payerRemaining = multiPayer && amountOk ? amountMinor - payers.reduce((a, p) => a + (Number.isFinite(p.amountMinor) ? p.amountMinor : 0), 0) : 0;
+  // Problems already explained next to the field don't need repeating above the Save button.
+  const explainedInline = !!remaining || payerRemaining !== 0;
 
   const canSave = !!description.trim() && amountOk && !error;
 
@@ -293,9 +286,11 @@ function ExpenseForm({ d, existing }: { d: GroupDetail; existing?: Expense }) {
               </PersonRow>
             ))}
             {amountOk && payerRemaining !== 0 && (
-              <p className="text-right text-xs font-medium text-orange-600">
-                {formatMoney(Math.abs(payerRemaining), cur)} {payerRemaining > 0 ? 'left to assign' : 'over the total'}
-              </p>
+              <Note tone="warn">
+                {payerRemaining > 0
+                  ? `${formatMoney(payerRemaining, cur)} of the total isn't covered by a payer yet.`
+                  : `The paid amounts are ${formatMoney(-payerRemaining, cur)} more than the total.`}
+              </Note>
             )}
           </div>
         )}
@@ -340,7 +335,7 @@ function ExpenseForm({ d, existing }: { d: GroupDetail; existing?: Expense }) {
               key={m.email}
               m={m}
               me={me.email}
-              sub={!amountOk ? undefined : method === 'EXACT' ? exactLine(m.email) : shareOf(m.email) > 0 ? `owes ${formatMoney(shareOf(m.email), cur)}` : undefined}
+              sub={amountOk && shareOf(m.email) > 0 ? `owes ${formatMoney(shareOf(m.email), cur)}` : undefined}
               lead={
                 method === 'EXACT' && (
                   <input
@@ -382,23 +377,31 @@ function ExpenseForm({ d, existing }: { d: GroupDetail; existing?: Expense }) {
             </PersonRow>
           ))}
         </div>
-        {remaining && <p className="mt-2 text-right text-xs font-medium text-orange-600">{remaining}</p>}
+        {remaining && <Note tone="warn">{remaining}</Note>}
         {method === 'EXACT' && amountOk && !remaining && (
-          <p className="mt-3 rounded-xl bg-brand-50 px-3 py-2 text-xs text-brand-900 dark:bg-brand-950/40 dark:text-brand-100">
+          <Note>
             {exactLeft === 0 ? (
-              <>All of {formatMoney(amountMinor, cur)} is assigned to individual amounts.</>
+              <NoteRow label="Assigned to individual amounts" value={`All ${formatMoney(amountMinor, cur)}`} />
             ) : (
               <>
-                <b>{formatMoney(exactLeft, cur)}</b> left, split equally between {restCount === 1 ? '1 person' : `${restCount} people`}
-                {restCount > 1 && <> (about {formatMoney(Math.floor(exactLeft / restCount), cur)} each)</>}.
+                <NoteRow label="Left to share" value={formatMoney(exactLeft, cur)} />
+                <NoteRow
+                  label={`Split equally between ${restCount === 1 ? '1 person' : `${restCount} people`}`}
+                  value={`${exactLeft % restCount ? '≈ ' : ''}${formatMoney(Math.round(exactLeft / restCount), cur)} each`}
+                  accent
+                />
               </>
             )}
-          </p>
+          </Note>
         )}
         {method === 'EQUAL' && amountOk && included.size > 0 && (
-          <p className="mt-2 text-right text-xs text-slate-500">
-            {formatMoney(Math.floor(amountMinor / included.size), cur)} per person
-          </p>
+          <Note>
+            <NoteRow
+              label={`Split equally between ${included.size === 1 ? '1 person' : `${included.size} people`}`}
+              value={`${amountMinor % included.size ? '≈ ' : ''}${formatMoney(Math.round(amountMinor / included.size), cur)} each`}
+              accent
+            />
+          </Note>
         )}
       </div>
 
@@ -413,10 +416,10 @@ function ExpenseForm({ d, existing }: { d: GroupDetail; existing?: Expense }) {
         )}
       </div>
 
-      {error && <p className="rounded-xl bg-orange-50 p-3 text-sm text-orange-800 dark:bg-orange-950/40 dark:text-orange-200">{error}</p>}
+      {error && !explainedInline && <Note tone="warn">{error}</Note>}
 
       <div className="sticky bottom-4 z-10">
-        <button type="submit" className="btn-primary w-full py-3.5 text-base shadow-lg shadow-brand-600/25" disabled={!canSave}>
+        <button type="submit" className="btn-primary w-full py-3.5 text-base shadow-md shadow-slate-900/10 dark:shadow-black/30" disabled={!canSave}>
           {existing ? 'Save changes' : 'Save expense'}
         </button>
       </div>
@@ -436,6 +439,28 @@ function PersonPill({ m, me, selected, onClick }: { m: Member; me: string; selec
       <Avatar name={m.displayName} email={m.email} pictureUrl={m.pictureUrl} size={26} />
       {m.email === me ? 'You' : m.displayName.split(' ')[0]}
     </button>
+  );
+}
+
+/** Calm info panel under a section: neutral grey for information, soft amber for something to fix. */
+function Note({ tone = 'info', children }: { tone?: 'info' | 'warn'; children: React.ReactNode }) {
+  const look =
+    tone === 'warn'
+      ? 'bg-amber-50 text-amber-900 ring-amber-200/80 dark:bg-amber-400/10 dark:text-amber-100 dark:ring-amber-300/20'
+      : 'bg-slate-50 text-slate-700 ring-slate-200/80 dark:bg-slate-800/60 dark:text-slate-200 dark:ring-slate-700/60';
+  return (
+    <div role={tone === 'warn' ? 'alert' : undefined} className={`mt-3 space-y-1.5 rounded-xl px-3.5 py-3 text-sm leading-snug ring-1 ${look}`}>
+      {children}
+    </div>
+  );
+}
+
+function NoteRow({ label, value, accent }: { label: string; value: string; accent?: boolean }) {
+  return (
+    <div className="flex items-baseline justify-between gap-3">
+      <span className="text-slate-500 dark:text-slate-400">{label}</span>
+      <span className={`shrink-0 font-semibold tabular-nums ${accent ? 'text-brand-700 dark:text-brand-300' : ''}`}>{value}</span>
+    </div>
   );
 }
 
