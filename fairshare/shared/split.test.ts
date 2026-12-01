@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { computeShares, largestRemainder, SplitError, validatePayers } from './split';
+import { computeShares, describeSplit, largestRemainder, SplitError, validatePayers } from './split';
 import { formatMoney, minorToInput, toMinor } from './money';
 
 const sum = (xs: number[]) => xs.reduce((a, b) => a + b, 0);
@@ -37,6 +37,64 @@ describe('computeShares', () => {
       { email: 'b', value: 0 },
     ]);
     expect(ok).toEqual([{ email: 'a', shareMinor: 1000, input: 1000 }]);
+  });
+
+  it('EXACT splits what the amounts leave equally between the people sharing the rest', () => {
+    // 1000 total: Alice had 150 of her own, Bob 250; the other 600 is shared by all four.
+    const all = computeShares(100000, 'EXACT', [
+      { email: 'alice', value: 15000, rest: true },
+      { email: 'bob', value: 25000, rest: true },
+      { email: 'carol', value: 0, rest: true },
+      { email: 'dave', rest: true },
+    ]);
+    expect(all).toEqual([
+      { email: 'alice', shareMinor: 30000, input: 15000, rest: true },
+      { email: 'bob', shareMinor: 40000, input: 25000, rest: true },
+      { email: 'carol', shareMinor: 15000, input: 0, rest: true },
+      { email: 'dave', shareMinor: 15000, input: 0, rest: true },
+    ]);
+    // Only Carol and Dave share the rest; Alice and Bob pay just their own items.
+    const some = computeShares(100000, 'EXACT', [
+      { email: 'alice', value: 15000 },
+      { email: 'bob', value: 25000 },
+      { email: 'carol', rest: true },
+      { email: 'dave', rest: true },
+    ]);
+    expect(some.map((s) => s.shareMinor)).toEqual([15000, 25000, 30000, 30000]);
+  });
+
+  it('EXACT spreads the odd paisa of the rest deterministically and keeps the total exact', () => {
+    const r = computeShares(1001, 'EXACT', [
+      { email: 'c', value: 100, rest: true },
+      { email: 'a', rest: true },
+      { email: 'b', rest: true },
+    ]);
+    expect(sum(r.map((s) => s.shareMinor))).toBe(1001);
+    // 901 left / 3 = 300.33: the extra paisa goes to the first email in order ("a").
+    expect(r).toEqual([
+      { email: 'c', shareMinor: 400, input: 100, rest: true },
+      { email: 'a', shareMinor: 301, input: 0, rest: true },
+      { email: 'b', shareMinor: 300, input: 0, rest: true },
+    ]);
+  });
+
+  it('EXACT refuses a leftover nobody shares, and amounts over the total', () => {
+    expect(() => computeShares(1000, 'EXACT', [{ email: 'a', value: 400 }, { email: 'b' }])).toThrow(/tick who shares the rest/);
+    expect(() => computeShares(1000, 'EXACT', [{ email: 'a', value: 700, rest: true }, { email: 'b', value: 400 }])).toThrow(/more than the total/);
+    // All assigned: people sharing the rest get nothing extra.
+    expect(computeShares(1000, 'EXACT', [{ email: 'a', value: 1000, rest: true }, { email: 'b', rest: true }])).toEqual([
+      { email: 'a', shareMinor: 1000, input: 1000, rest: true },
+    ]);
+  });
+
+  it('describes splits for the sheet', () => {
+    const name = (e: string) => e.toUpperCase();
+    const shares = computeShares(100000, 'EXACT', [
+      { email: 'a', value: 15000, rest: true },
+      { email: 'b', rest: true },
+    ]);
+    expect(describeSplit('EXACT', shares, name, 'BDT')).toBe(`Amounts: A ${formatMoney(15000, 'BDT')}; rest split equally: A, B`);
+    expect(describeSplit('EQUAL', computeShares(10, 'EQUAL', [{ email: 'a' }, { email: 'b' }]), name)).toBe('Equal: A, B');
   });
 
   it('PERCENT requires 100 and rounds exactly', () => {

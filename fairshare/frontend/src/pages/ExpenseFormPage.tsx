@@ -13,7 +13,7 @@ import { newId } from '../lib/id';
 
 const METHODS: { id: SplitMethod; label: string; hint: string }[] = [
   { id: 'EQUAL', label: 'Equally', hint: 'Split evenly between selected people' },
-  { id: 'EXACT', label: 'Amounts', hint: 'Enter exactly how much each person owes' },
+  { id: 'EXACT', label: 'Amounts', hint: 'Type amounts that are only for one person. What’s left is split equally between the ticked people.' },
   { id: 'PERCENT', label: 'Percent', hint: 'Enter a percentage for each person' },
   { id: 'SHARES', label: 'Shares', hint: 'e.g. a couple = 2 shares, a single = 1' },
 ];
@@ -64,8 +64,14 @@ function initialState(d: GroupDetail, me: string, e?: Expense) {
       values,
     };
   }
-  const shareInput = (s: Share) => (e.splitMethod === 'EXACT' ? minorToInput(s.shareMinor, cur) : String(s.input ?? ''));
+  // EXACT: the box holds the person's own amount (their equal part of the rest is added on top).
+  const shareInput = (s: Share) => {
+    if (e.splitMethod !== 'EXACT') return String(s.input ?? '');
+    const own = s.input ?? s.shareMinor;
+    return own > 0 ? minorToInput(own, cur) : '';
+  };
   e.shares.forEach((s) => (values[e.splitMethod][s.email] = shareInput(s)));
+  const restSharers = e.splitMethod === 'EXACT' ? e.shares.filter((s) => s.rest).map((s) => s.email) : [];
   return {
     description: e.description,
     amount: minorToInput(e.amountMinor, cur),
@@ -77,7 +83,8 @@ function initialState(d: GroupDetail, me: string, e?: Expense) {
     payer: e.payers[0]?.email ?? me,
     payerAmounts: Object.fromEntries(e.payers.map((p) => [p.email, minorToInput(p.amountMinor, cur)])) as Values,
     method: e.splitMethod,
-    included: new Set(e.splitMethod === 'EQUAL' ? e.shares.map((s) => s.email) : active),
+    // Ticked people: who splits equally (Equally), or who shares the rest (Amounts).
+    included: new Set(e.splitMethod === 'EQUAL' ? e.shares.map((s) => s.email) : restSharers.length ? restSharers : active),
     values,
   };
 }
@@ -126,7 +133,7 @@ function ExpenseForm({ d, existing }: { d: GroupDetail; existing?: Expense }) {
       : members.map((m) => {
           const raw = values[method][m.email] ?? '';
           const value = raw === '' ? 0 : method === 'EXACT' ? toMinor(raw, cur) : Number(raw);
-          return { email: m.email, value };
+          return method === 'EXACT' && included.has(m.email) ? { email: m.email, value, rest: true } : { email: m.email, value };
         });
 
   // Live validation using the exact same logic the server runs.
@@ -142,11 +149,28 @@ function ExpenseForm({ d, existing }: { d: GroupDetail; existing?: Expense }) {
 
   const shareOf = (email: string) => shares.find((s) => s.email === email)?.shareMinor ?? 0;
 
+  // Amounts: what's left of the total after everyone's own amounts, and who shares it.
+  const exactLeft = method === 'EXACT' && amountOk
+    ? amountMinor - splitInputs.reduce((a, s) => a + (Number.isFinite(s.value) ? (s.value ?? 0) : 0), 0)
+    : 0;
+  const restCount = members.filter((m) => included.has(m.email)).length;
+
+  /** Sub-line under a person in the Amounts list, e.g. "owes ৳300 · ৳150 own + ৳150 of the rest". */
+  const exactLine = (email: string) => {
+    const total = shareOf(email);
+    if (!total) return undefined;
+    const own = toMinor(values.EXACT[email] ?? '', cur);
+    const extra = total - (Number.isInteger(own) ? own : 0);
+    if (extra <= 0 || extra === total) return `owes ${formatMoney(total, cur)}`;
+    return `owes ${formatMoney(total, cur)} · ${formatMoney(total - extra, cur)} own + ${formatMoney(extra, cur)} of the rest`;
+  };
+
   const remaining = (() => {
     if (!amountOk) return null;
     if (method === 'EXACT') {
-      const left = amountMinor - splitInputs.reduce((a, s) => a + (Number.isFinite(s.value) ? (s.value ?? 0) : 0), 0);
-      return left === 0 ? null : `${formatMoney(Math.abs(left), cur)} ${left > 0 ? 'left to assign' : 'over the total'}`;
+      if (exactLeft < 0) return `${formatMoney(-exactLeft, cur)} over the total`;
+      if (exactLeft > 0 && restCount === 0) return `${formatMoney(exactLeft, cur)} left. Tick who shares it, or type more amounts.`;
+      return null;
     }
     if (method === 'PERCENT') {
       const left = Math.round((100 - splitInputs.reduce((a, s) => a + (s.value ?? 0), 0)) * 100) / 100;
@@ -294,21 +318,46 @@ function ExpenseForm({ d, existing }: { d: GroupDetail; existing?: Expense }) {
         </div>
         <p className="mb-3 text-xs text-slate-500">{METHODS.find((m) => m.id === method)!.hint}</p>
 
-        {method === 'EQUAL' && (
-          <div className="mb-2 flex justify-end">
-            <button
-              type="button"
-              className="text-xs font-semibold text-brand-700 dark:text-brand-400"
-              onClick={() => setIncluded(included.size === members.length ? new Set() : new Set(members.map((m) => m.email)))}
-            >
-              {included.size === members.length ? 'Select none' : 'Select all'}
-            </button>
+        {(method === 'EQUAL' || method === 'EXACT') && (
+          <div className="mb-2 flex items-center justify-between text-[11px] font-semibold uppercase tracking-wide text-slate-400">
+            <span>{method === 'EXACT' ? 'Shares the rest' : ''}</span>
+            <span className="flex items-center gap-3">
+              {method === 'EXACT' && <span>Just theirs</span>}
+              <button
+                type="button"
+                className="text-xs normal-case tracking-normal text-brand-700 dark:text-brand-400"
+                onClick={() => setIncluded(included.size === members.length ? new Set() : new Set(members.map((m) => m.email)))}
+              >
+                {included.size === members.length ? 'Tick none' : 'Tick all'}
+              </button>
+            </span>
           </div>
         )}
 
         <div className="space-y-2">
           {members.map((m) => (
-            <PersonRow key={m.email} m={m} me={me.email} sub={amountOk && shareOf(m.email) > 0 ? `owes ${formatMoney(shareOf(m.email), cur)}` : undefined}>
+            <PersonRow
+              key={m.email}
+              m={m}
+              me={me.email}
+              sub={!amountOk ? undefined : method === 'EXACT' ? exactLine(m.email) : shareOf(m.email) > 0 ? `owes ${formatMoney(shareOf(m.email), cur)}` : undefined}
+              lead={
+                method === 'EXACT' && (
+                  <input
+                    type="checkbox"
+                    className="h-5 w-5 shrink-0 rounded accent-brand-600"
+                    checked={included.has(m.email)}
+                    onChange={(e) => {
+                      const next = new Set(included);
+                      if (e.target.checked) next.add(m.email);
+                      else next.delete(m.email);
+                      setIncluded(next);
+                    }}
+                    aria-label={`${m.displayName} shares the rest`}
+                  />
+                )
+              }
+            >
               {method === 'EQUAL' ? (
                 <input
                   type="checkbox"
@@ -334,6 +383,18 @@ function ExpenseForm({ d, existing }: { d: GroupDetail; existing?: Expense }) {
           ))}
         </div>
         {remaining && <p className="mt-2 text-right text-xs font-medium text-orange-600">{remaining}</p>}
+        {method === 'EXACT' && amountOk && !remaining && (
+          <p className="mt-3 rounded-xl bg-brand-50 px-3 py-2 text-xs text-brand-900 dark:bg-brand-950/40 dark:text-brand-100">
+            {exactLeft === 0 ? (
+              <>All of {formatMoney(amountMinor, cur)} is assigned to individual amounts.</>
+            ) : (
+              <>
+                <b>{formatMoney(exactLeft, cur)}</b> left, split equally between {restCount === 1 ? '1 person' : `${restCount} people`}
+                {restCount > 1 && <> (about {formatMoney(Math.floor(exactLeft / restCount), cur)} each)</>}.
+              </>
+            )}
+          </p>
+        )}
         {method === 'EQUAL' && amountOk && included.size > 0 && (
           <p className="mt-2 text-right text-xs text-slate-500">
             {formatMoney(Math.floor(amountMinor / included.size), cur)} per person
@@ -378,9 +439,10 @@ function PersonPill({ m, me, selected, onClick }: { m: Member; me: string; selec
   );
 }
 
-function PersonRow({ m, me, sub, children }: { m: Member; me: string; sub?: string; children: React.ReactNode }) {
+function PersonRow({ m, me, sub, lead, children }: { m: Member; me: string; sub?: string; lead?: React.ReactNode; children: React.ReactNode }) {
   return (
     <div className="flex items-center gap-3">
+      {lead}
       <Avatar name={m.displayName} email={m.email} pictureUrl={m.pictureUrl} size={32} />
       <div className="min-w-0 flex-1">
         <p className="truncate text-sm font-medium">{m.email === me ? 'You' : m.displayName}</p>

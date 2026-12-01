@@ -341,6 +341,30 @@ describe('FairShare data layer (no server)', () => {
     expect(after.members.find((m) => m.email === carol)!.active).toBe(true);
   });
 
+  it('saves amounts plus an equal split of the rest', async () => {
+    const flat = (await C.listGroups({})).find((x) => x.name === 'Flat')!;
+    const d = await C.addExpense({
+      groupId: flat.id,
+      expense: equal(100000, carol, [], {
+        description: 'Groceries',
+        splitMethod: 'EXACT',
+        splitInputs: [
+          { email: carol, value: 0, rest: true },
+          { email: 'dave@gmail.com', value: 30000, rest: true },
+        ],
+      }),
+      clientId: 'exp-groceries',
+    });
+    const e = d.expenses.find((x) => x.id === 'exp-groceries')!;
+    expect(e.shares).toEqual([
+      { email: carol, shareMinor: 35000, input: 0, rest: true },
+      { email: 'dave@gmail.com', shareMinor: 65000, input: 30000, rest: true },
+    ]);
+    expect(d.balances).toMatchObject({ [carol]: 65000, 'dave@gmail.com': -65000 });
+    const row = world.sheet(flat.id, 'Expenses').find((r) => r[0] === 'exp-groceries')!;
+    expect(String(row[8])).toMatch(/^Amounts: dave .*; rest split equally: Carol, dave$/);
+  });
+
   it('refuses sheets that are not FairShare groups', async () => {
     const id = await world.client(alice).createSpreadsheet('Budget', { Meta: ['key', 'value'], Members: ['email'], Expenses: ['expenseId'], Payments: ['paymentId'] });
     world.shareOutsideApp(id, carol);

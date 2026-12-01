@@ -53,6 +53,7 @@ export function validateExpense(
       (input.splitInputs ?? []).map((s) => ({
         email: String(s.email).toLowerCase(),
         value: s.value === undefined || s.value === null ? undefined : Number(s.value),
+        ...(input.splitMethod === 'EXACT' && s.rest === true && { rest: true }),
       })),
     );
     memberCheck(

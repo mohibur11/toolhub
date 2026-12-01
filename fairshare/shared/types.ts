@@ -4,16 +4,22 @@
 export type SplitMethod = 'EQUAL' | 'EXACT' | 'PERCENT' | 'SHARES';
 
 /** One participant's raw split input. `value` meaning depends on method:
- *  EQUAL: ignored, EXACT: amount in minor units, PERCENT: percent (0-100), SHARES: weight. */
+ *  EQUAL: ignored, EXACT: amount in minor units, PERCENT: percent (0-100), SHARES: weight.
+ *  EXACT only: `rest` = also shares, equally, whatever the amounts leave of the total. */
 export interface SplitInput {
   email: string;
   value?: number;
+  rest?: boolean;
 }
 
 export interface Share {
   email: string;
+  /** What this person owes for the expense. */
   shareMinor: number;
+  /** The raw input (EXACT: their own amount in minor units, before any share of the rest). */
   input?: number;
+  /** EXACT only: also got an equal part of the rest. */
+  rest?: boolean;
 }
 
 export interface Payer {

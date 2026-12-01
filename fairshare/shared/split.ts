@@ -1,3 +1,4 @@
+import { formatMoney } from './money';
 import type { Payer, Share, SplitInput, SplitMethod } from './types';
 
 export class SplitError extends Error {
@@ -52,12 +53,23 @@ export function computeShares(amountMinor: number, method: SplitMethod, inputs: 
       return emails.map((email, i) => ({ email, shareMinor: parts[i] }));
     }
     case 'EXACT': {
+      // Amounts that belong to one person, plus (optionally) whatever is left split equally between
+      // everyone marked `rest`. With no `rest`, the amounts must add up to the total exactly.
       const values = inputs.map((i) => i.value ?? 0);
       if (values.some((v) => !Number.isInteger(v) || v < 0)) throw new SplitError('Each amount must be zero or more');
-      const sum = values.reduce((a, b) => a + b, 0);
-      if (sum !== amountMinor) throw new SplitError('Individual amounts must add up to the total');
+      const left = amountMinor - values.reduce((a, b) => a + b, 0);
+      if (left < 0) throw new SplitError('Individual amounts add up to more than the total');
+      const sharers = inputs.map((_, k) => k).filter((k) => inputs[k].rest);
+      if (left > 0 && sharers.length === 0)
+        throw new SplitError('Individual amounts must add up to the total, or tick who shares the rest');
+      const extra = inputs.map(() => 0);
+      if (left > 0) {
+        // Same stable order as EQUAL, so the extra paisa lands deterministically.
+        const byEmail = [...sharers].sort((a, b) => (inputs[a].email < inputs[b].email ? -1 : inputs[a].email > inputs[b].email ? 1 : 0));
+        largestRemainder(left, byEmail.map(() => 1)).forEach((part, j) => (extra[byEmail[j]] = part));
+      }
       return inputs
-        .map((i, k) => ({ email: i.email, shareMinor: values[k], input: values[k] }))
+        .map((i, k): Share => ({ email: i.email, shareMinor: values[k] + extra[k], input: values[k], ...(i.rest && { rest: true }) }))
         .filter((s) => s.shareMinor > 0);
     }
     case 'PERCENT': {
@@ -99,8 +111,14 @@ export function validatePayers(amountMinor: number, payers: Payer[]): Payer[] {
 }
 
 /** Short human-readable description of a split, e.g. "Equal: a, b, c". Used in the sheet. */
-export function describeSplit(method: SplitMethod, shares: Share[], nameOf: (email: string) => string): string {
-  const label = { EQUAL: 'Equal', EXACT: 'Exact', PERCENT: 'Percent', SHARES: 'Shares' }[method];
+export function describeSplit(method: SplitMethod, shares: Share[], nameOf: (email: string) => string, currency?: string): string {
+  if (method === 'EXACT') {
+    const money = (minor: number) => (currency ? formatMoney(minor, currency) : String(minor));
+    const own = shares.filter((s) => (s.input ?? s.shareMinor) > 0).map((s) => `${nameOf(s.email)} ${money(s.input ?? s.shareMinor)}`);
+    const rest = shares.filter((s) => s.rest).map((s) => nameOf(s.email));
+    return `Amounts: ${[own.join(', '), rest.length ? `rest split equally: ${rest.join(', ')}` : ''].filter(Boolean).join('; ')}`;
+  }
+  const label = { EQUAL: 'Equal', PERCENT: 'Percent', SHARES: 'Shares' }[method];
   const parts = shares.map((s) => {
     const name = nameOf(s.email);
     if (method === 'PERCENT') return `${name} ${s.input}%`;

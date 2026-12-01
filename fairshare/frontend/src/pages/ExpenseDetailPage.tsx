@@ -8,7 +8,7 @@ import { AppBar, Avatar, ErrorState, Icon, ListSkeleton, Page } from '../compone
 import { formatDate, relativeTime } from '../lib/date';
 import { nameResolver } from '../lib/names';
 
-const METHOD_LABEL = { EQUAL: 'split equally', EXACT: 'split by exact amounts', PERCENT: 'split by percentage', SHARES: 'split by shares' };
+const METHOD_LABEL = { EQUAL: 'split equally', EXACT: 'split by amounts', PERCENT: 'split by percentage', SHARES: 'split by shares' };
 
 export default function ExpenseDetailPage() {
   const { groupId = '', expenseId = '' } = useParams();
@@ -76,7 +76,8 @@ function Detail({ d, e }: { d: GroupDetail; e: Expense }) {
             <h2 className="text-lg font-semibold">{e.description}</h2>
             <p className="text-3xl font-bold">{formatMoney(e.amountMinor, cur)}</p>
             <p className="mt-1 text-xs text-slate-500">
-              {formatDate(e.date)} · {cat.label} · {METHOD_LABEL[e.splitMethod]}
+              {formatDate(e.date)} · {cat.label} ·{' '}
+              {e.splitMethod === 'EXACT' && e.shares.some((s) => s.rest) ? 'split by amounts, the rest equally' : METHOD_LABEL[e.splitMethod]}
             </p>
           </div>
         </div>
@@ -106,6 +107,9 @@ function Detail({ d, e }: { d: GroupDetail; e: Expense }) {
                     {paid > 0 ? 'and owes' : <><b>{name(email)}</b> {email === me.email ? 'owe' : 'owes'}</>} {formatMoney(share.shareMinor, cur)}
                     {e.splitMethod === 'PERCENT' && ` (${share.input}%)`}
                     {e.splitMethod === 'SHARES' && ` (${share.input} share${share.input === 1 ? '' : 's'})`}
+                    {e.splitMethod === 'EXACT' && share.rest && (share.input ?? 0) > 0 && share.shareMinor > (share.input ?? 0) &&
+                      ` (${formatMoney(share.input ?? 0, cur)} own + ${formatMoney(share.shareMinor - (share.input ?? 0), cur)} of the rest)`}
+                    {e.splitMethod === 'EXACT' && share.rest && !share.input && ' (equal part of the rest)'}
                   </p>
                 )}
               </div>

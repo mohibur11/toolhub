@@ -399,7 +399,7 @@ export function createDataApi(deps: DataDeps): DataApi {
       if (doc.expenses.some((x) => x.id === id)) return doc.detail();
       const now = nowIso();
       const e: Expense = { id, ...fields, createdBy: user.email, createdAt: now, updatedBy: user.email, updatedAt: now, deleted: false };
-      doc.saveExpense(e, describeSplit(e.splitMethod, e.shares, doc.nameOf));
+      doc.saveExpense(e, describeSplit(e.splitMethod, e.shares, doc.nameOf, doc.info.currency));
       doc.log(user, 'add', 'expense', id, `${user.name} added "${e.description}" (${formatMoney(e.amountMinor, doc.info.currency)})`);
       return finish(doc);
     },
@@ -412,7 +412,7 @@ export function createDataApi(deps: DataDeps): DataApi {
       const fields = validateExpense(req.expense, doc.activeEmails());
       const { _row, ...before } = existing;
       const after: Expense = { ...before, ...fields, updatedBy: user.email, updatedAt: nowIso() };
-      doc.saveExpense(after, describeSplit(after.splitMethod, after.shares, doc.nameOf), _row);
+      doc.saveExpense(after, describeSplit(after.splitMethod, after.shares, doc.nameOf, doc.info.currency), _row);
       doc.log(
         user,
         'update',
