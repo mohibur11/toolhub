@@ -203,26 +203,7 @@ export class GroupDoc {
   }
 
   summary(myEmail: string): GroupSummary {
-    const d = this.detail();
-    const active = d.members.filter((m) => m.active);
-    const times = [
-      d.group.createdAt,
-      ...d.expenses.map((e) => e.updatedAt),
-      ...d.payments.map((p) => p.createdAt),
-      ...d.members.map((m) => m.joinedAt),
-    ].filter(Boolean);
-    return {
-      id: this.id,
-      name: d.group.name,
-      description: d.group.description,
-      currency: d.group.currency,
-      role: d.group.ownerEmail === myEmail ? 'owner' : 'member',
-      memberCount: active.length,
-      memberPreview: active.slice(0, 5).map((m) => ({ email: m.email, displayName: m.displayName, pictureUrl: m.pictureUrl })),
-      myNetMinor: d.balances[myEmail] ?? 0,
-      archived: d.group.archived,
-      lastActivityAt: times.sort().pop() ?? '',
-    };
+    return summaryOf(this.detail(), myEmail);
   }
 
   // ---- writing ----
@@ -340,6 +321,29 @@ export class GroupDoc {
     this.ops = [];
     await google.write(this.id, ops);
   }
+}
+
+/** A group's line on the dashboard, as seen by `myEmail`. */
+export function summaryOf(d: GroupDetail, myEmail: string): GroupSummary {
+  const active = d.members.filter((m) => m.active);
+  const times = [
+    d.group.createdAt,
+    ...d.expenses.map((e) => e.updatedAt),
+    ...d.payments.map((p) => p.createdAt),
+    ...d.members.map((m) => m.joinedAt),
+  ].filter(Boolean);
+  return {
+    id: d.group.id,
+    name: d.group.name,
+    description: d.group.description,
+    currency: d.group.currency,
+    role: d.group.ownerEmail === myEmail ? 'owner' : 'member',
+    memberCount: active.length,
+    memberPreview: active.slice(0, 5).map((m) => ({ email: m.email, displayName: m.displayName, pictureUrl: m.pictureUrl })),
+    myNetMinor: d.balances[myEmail] ?? 0,
+    archived: d.group.archived,
+    lastActivityAt: times.sort().pop() ?? '',
+  };
 }
 
 /** The newest `limit` activity entries, newest first. */

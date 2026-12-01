@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { useJoinGroups } from '../api/hooks';
 import { useAuth, useMe } from '../auth/AuthContext';
 import { pickGroupSheets } from '../google/picker';
+import { useOnline } from '../offline/online';
 import { Spinner } from './ui';
 
 /**
@@ -14,6 +15,7 @@ export default function JoinGroup({ groupId }: { groupId: string }) {
   const join = useJoinGroups();
   const [busy, setBusy] = useState(false);
   const [hint, setHint] = useState('');
+  const online = useOnline();
 
   const open = async () => {
     setBusy(true);
@@ -39,12 +41,13 @@ export default function JoinGroup({ groupId }: { groupId: string }) {
       <div className="mb-3 text-4xl">👋</div>
       <h2 className="text-lg font-semibold">You've been invited to a group</h2>
       <p className="mt-2 max-w-sm text-sm text-slate-600 dark:text-slate-300">
-        To open it, select it in Google's file picker (once). This lets FairShare open this group's sheet only; it can't see your
-        other files.
+        To open it, select it in Google's file picker (once). This lets FairShare open this group's sheet only; it can't see your other
+        files.
       </p>
-      <button className="btn-primary mt-5" onClick={open} disabled={busy}>
+      <button className="btn-primary mt-5" onClick={open} disabled={busy || !online}>
         {busy ? <Spinner className="h-4 w-4" /> : 'Open the group'}
       </button>
+      {!online && <p className="mt-4 max-w-sm text-sm text-slate-500">Opening a group for the first time needs an internet connection.</p>}
       {hint && <p className="mt-4 max-w-sm text-sm text-amber-700 dark:text-amber-300">{hint}</p>}
       <p className="mt-6 text-xs text-slate-500">
         Signed in as {me.email}.{' '}

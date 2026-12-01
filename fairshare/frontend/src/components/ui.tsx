@@ -1,8 +1,19 @@
-import { useEffect, type ReactNode } from 'react';
+import { useEffect, useRef, type ReactNode } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { formatMoney } from '@shared/money';
+import { onBack } from '../platform/back';
+import { SyncStatus } from './SyncStatus';
 
-const AVATAR_COLORS = ['bg-rose-500', 'bg-amber-500', 'bg-emerald-500', 'bg-sky-500', 'bg-violet-500', 'bg-pink-500', 'bg-teal-500', 'bg-indigo-500'];
+const AVATAR_COLORS = [
+  'bg-rose-500',
+  'bg-amber-500',
+  'bg-emerald-500',
+  'bg-sky-500',
+  'bg-violet-500',
+  'bg-pink-500',
+  'bg-teal-500',
+  'bg-indigo-500',
+];
 
 function hash(s: string) {
   let h = 0;
@@ -19,9 +30,20 @@ export function Avatar({ name, email, pictureUrl, size = 36 }: { name: string; e
     .toUpperCase();
   const style = { width: size, height: size, fontSize: size * 0.4 };
   if (pictureUrl)
-    return <img src={pictureUrl} alt={name} referrerPolicy="no-referrer" style={style} className="shrink-0 rounded-full object-cover ring-2 ring-white dark:ring-slate-900" />;
+    return (
+      <img
+        src={pictureUrl}
+        alt={name}
+        referrerPolicy="no-referrer"
+        style={style}
+        className="shrink-0 rounded-full object-cover ring-2 ring-white dark:ring-slate-900"
+      />
+    );
   return (
-    <div style={style} className={`flex shrink-0 items-center justify-center rounded-full font-semibold text-white ring-2 ring-white dark:ring-slate-900 ${AVATAR_COLORS[hash(email) % AVATAR_COLORS.length]}`}>
+    <div
+      style={style}
+      className={`flex shrink-0 items-center justify-center rounded-full font-semibold text-white ring-2 ring-white dark:ring-slate-900 ${AVATAR_COLORS[hash(email) % AVATAR_COLORS.length]}`}
+    >
       {initials || '?'}
     </div>
   );
@@ -45,13 +67,27 @@ export function AvatarStack({ people, max = 4 }: { people: { email: string; disp
 /** Colored "you are owed / you owe" amount. */
 export function Balance({ minor, currency, className = '' }: { minor: number; currency: string; className?: string }) {
   if (minor === 0) return <span className={`text-slate-500 ${className}`}>settled up</span>;
-  return <span className={`${minor > 0 ? 'text-owed' : 'text-owe'} font-semibold ${className}`}>{formatMoney(minor, currency, { abs: true })}</span>;
+  return (
+    <span className={`${minor > 0 ? 'text-owed' : 'text-owe'} font-semibold ${className}`}>
+      {formatMoney(minor, currency, { abs: true })}
+    </span>
+  );
 }
 
-export function AppBar({ title, subtitle, back, right }: { title: ReactNode; subtitle?: ReactNode; back?: string | true; right?: ReactNode }) {
+export function AppBar({
+  title,
+  subtitle,
+  back,
+  right,
+}: {
+  title: ReactNode;
+  subtitle?: ReactNode;
+  back?: string | true;
+  right?: ReactNode;
+}) {
   const navigate = useNavigate();
   return (
-    <header className="sticky top-0 z-30 border-b border-slate-200/70 bg-white/85 backdrop-blur dark:border-slate-800 dark:bg-slate-950/85">
+    <header className="sticky top-0 z-30 border-b pt-[env(safe-area-inset-top)] border-slate-200/70 bg-white/85 backdrop-blur dark:border-slate-800 dark:bg-slate-950/85">
       <div className="mx-auto flex h-14 max-w-2xl items-center gap-2 px-3">
         {back &&
           (typeof back === 'string' ? (
@@ -67,6 +103,7 @@ export function AppBar({ title, subtitle, back, right }: { title: ReactNode; sub
           <h1 className="truncate text-base font-semibold">{title}</h1>
           {subtitle && <p className="truncate text-xs text-slate-500">{subtitle}</p>}
         </div>
+        <SyncStatus />
         {right}
       </div>
     </header>
@@ -74,11 +111,16 @@ export function AppBar({ title, subtitle, back, right }: { title: ReactNode; sub
 }
 
 export function Page({ children }: { children: ReactNode }) {
-  return <main className="mx-auto max-w-2xl px-4 pb-32 pt-4">{children}</main>;
+  return <main className="mx-auto max-w-2xl px-4 pb-[calc(8rem+env(safe-area-inset-bottom))] pt-4">{children}</main>;
 }
 
 export function Spinner({ className = 'h-5 w-5' }: { className?: string }) {
-  return <span className={`inline-block animate-spin rounded-full border-2 border-current border-r-transparent ${className}`} aria-label="Loading" />;
+  return (
+    <span
+      className={`inline-block animate-spin rounded-full border-2 border-current border-r-transparent ${className}`}
+      aria-label="Loading"
+    />
+  );
 }
 
 export function Skeleton({ className = '' }: { className?: string }) {
@@ -120,6 +162,7 @@ export function ErrorState({ error, onRetry }: { error: Error; onRetry?: () => v
 }
 
 export function Modal({ open, onClose, title, children }: { open: boolean; onClose: () => void; title: string; children: ReactNode }) {
+  useBackToClose(open, onClose);
   useEffect(() => {
     if (!open) return;
     const onKey = (e: KeyboardEvent) => e.key === 'Escape' && onClose();
@@ -134,7 +177,7 @@ export function Modal({ open, onClose, title, children }: { open: boolean; onClo
   return (
     <div className="fixed inset-0 z-40 flex items-end justify-center sm:items-center" role="dialog" aria-modal="true" aria-label={title}>
       <div className="absolute inset-0 bg-slate-900/50 backdrop-blur-sm" onClick={onClose} />
-      <div className="relative max-h-[92vh] w-full overflow-y-auto rounded-t-3xl bg-white p-5 shadow-xl dark:bg-slate-900 sm:max-w-lg sm:rounded-3xl">
+      <div className="relative max-h-[92vh] w-full overflow-y-auto rounded-t-3xl bg-white p-5 pb-[calc(1.25rem+env(safe-area-inset-bottom))] shadow-xl dark:bg-slate-900 sm:max-w-lg sm:rounded-3xl">
         <div className="mb-4 flex items-center justify-between">
           <h2 className="text-lg font-semibold">{title}</h2>
           <button className="btn-ghost" onClick={onClose} aria-label="Close">
@@ -147,18 +190,35 @@ export function Modal({ open, onClose, title, children }: { open: boolean; onClo
   );
 }
 
+/** The back button (Android app) or back gesture/button (website) closes the dialog while it's open. */
+export function useBackToClose(open: boolean, close: () => void) {
+  // Registered once per opening: on the website each registration is a browser-history step, so it mustn't
+  // re-register when the parent redraws with a new `close` function.
+  const latest = useRef(close);
+  latest.current = close;
+  useEffect(() => (open ? onBack(() => latest.current()) : undefined), [open]);
+}
+
 export function Fab({ to, label }: { to: string; label: string }) {
   return (
     <Link
       to={to}
-      className="fixed bottom-6 left-1/2 z-30 flex -translate-x-1/2 items-center gap-2 rounded-full bg-brand-600 px-6 py-3.5 text-sm font-semibold text-white shadow-lg shadow-brand-600/30 transition hover:bg-brand-700 active:scale-95"
+      className="fixed bottom-[calc(1.5rem+env(safe-area-inset-bottom))] left-1/2 z-30 flex -translate-x-1/2 items-center gap-2 rounded-full bg-brand-600 px-6 py-3.5 text-sm font-semibold text-white shadow-lg shadow-brand-600/30 transition hover:bg-brand-700 active:scale-95"
     >
       <Icon name="plus" /> {label}
     </Link>
   );
 }
 
-export function Tabs<T extends string>({ value, onChange, tabs }: { value: T; onChange: (v: T) => void; tabs: { id: T; label: string }[] }) {
+export function Tabs<T extends string>({
+  value,
+  onChange,
+  tabs,
+}: {
+  value: T;
+  onChange: (v: T) => void;
+  tabs: { id: T; label: string }[];
+}) {
   return (
     <div className="flex gap-1 overflow-x-auto rounded-xl bg-slate-100 p-1 dark:bg-slate-900">
       {tabs.map((t) => (
@@ -166,7 +226,9 @@ export function Tabs<T extends string>({ value, onChange, tabs }: { value: T; on
           key={t.id}
           onClick={() => onChange(t.id)}
           className={`flex-1 whitespace-nowrap rounded-lg px-3 py-2 text-sm font-medium transition ${
-            value === t.id ? 'bg-white text-slate-900 shadow-sm dark:bg-slate-700 dark:text-white' : 'text-slate-500 hover:text-slate-800 dark:hover:text-slate-200'
+            value === t.id
+              ? 'bg-white text-slate-900 shadow-sm dark:bg-slate-700 dark:text-white'
+              : 'text-slate-500 hover:text-slate-800 dark:hover:text-slate-200'
           }`}
         >
           {t.label}
@@ -176,7 +238,17 @@ export function Tabs<T extends string>({ value, onChange, tabs }: { value: T; on
   );
 }
 
-export function Toggle({ checked, onChange, label, description }: { checked: boolean; onChange: (v: boolean) => void; label: string; description?: string }) {
+export function Toggle({
+  checked,
+  onChange,
+  label,
+  description,
+}: {
+  checked: boolean;
+  onChange: (v: boolean) => void;
+  label: string;
+  description?: string;
+}) {
   return (
     <label className="flex cursor-pointer items-start justify-between gap-4">
       <span>
@@ -215,11 +287,23 @@ const ICONS: Record<string, string> = {
   share: 'M4 12v7a2 2 0 002 2h12a2 2 0 002-2v-7M16 6l-4-4-4 4M12 2v13',
   userPlus: 'M16 21v-2a4 4 0 00-4-4H6a4 4 0 00-4 4v2M9 11a4 4 0 100-8 4 4 0 000 8zM19 8v6M22 11h-6',
   sheet: 'M4 4h16v16H4zM4 9h16M4 14h16M10 4v16',
+  cloudOff: 'M3 3l18 18M17.5 17.5H7a4 4 0 01-.9-7.9M9.3 6.1A6 6 0 0118 10a3.5 3.5 0 012.3 6.2',
+  refresh: 'M4 4v5h5M20 20v-5h-5M5.1 15a7 7 0 0012.3 2.4M18.9 9A7 7 0 006.6 6.6',
+  alert: 'M12 9v4m0 4h.01M10.3 3.9L1.8 18a2 2 0 001.7 3h17a2 2 0 001.7-3L13.7 3.9a2 2 0 00-3.4 0z',
 };
 
 export function Icon({ name, className = 'h-5 w-5' }: { name: keyof typeof ICONS | string; className?: string }) {
   return (
-    <svg className={className} fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+    <svg
+      className={className}
+      fill="none"
+      viewBox="0 0 24 24"
+      stroke="currentColor"
+      strokeWidth={2}
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+    >
       <path d={ICONS[name]} />
     </svg>
   );

@@ -11,7 +11,10 @@
     "dev": "npm -w frontend run dev",
     "build": "npm -w frontend run build",
     "typecheck": "npm -w frontend run typecheck",
-    "serve": "node scripts/serve.mjs"
+    "serve": "node scripts/serve.mjs",
+    "build:android": "npm -w frontend run build:android",
+    "android:debug": "npm -w frontend run android:debug",
+    "android:apk": "npm -w frontend run android:apk"
   },
   "devDependencies": {
     "typescript": "^5.6.3",

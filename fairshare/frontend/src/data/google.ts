@@ -30,8 +30,13 @@ export interface Permission {
 }
 
 export interface GoogleApi {
-  /** New spreadsheet at the top of My Drive with one tab per entry (header row written, frozen). Returns its ID. */
-  createSpreadsheet(title: string, tabs: Record<string, readonly string[]>): Promise<string>;
+  /**
+   * New spreadsheet at the top of My Drive with one tab per entry (header row written, frozen). `rows` adds data
+   * rows under the headers in the same request, so the sheet never exists without them. Returns its ID.
+   */
+  createSpreadsheet(title: string, tabs: Record<string, readonly string[]>, rows?: Record<string, Cell[][]>): Promise<string>;
+  /** IDs of spreadsheets with exactly this name that the app can open (made with it, or picked), not in the trash. */
+  findSpreadsheets(name: string): Promise<string[]>;
   /** Whole tabs, in one request. */
   readTabs(fileId: string, tabs: readonly string[]): Promise<Tabs>;
   /** All changes in one request, applied together. */

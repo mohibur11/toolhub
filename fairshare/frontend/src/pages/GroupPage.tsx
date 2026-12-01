@@ -8,10 +8,28 @@ import { useMe } from '../auth/AuthContext';
 import InviteDialog from '../components/InviteDialog';
 import JoinGroup from '../components/JoinGroup';
 import PaymentModal from '../components/PaymentModal';
+import { PullToRefresh } from '../components/PullToRefresh';
+import { SyncNote } from '../components/SyncStatus';
 import { useToast } from '../components/Toast';
-import { AppBar, Avatar, Balance, EmptyState, ErrorState, Fab, Icon, ListSkeleton, Page, Skeleton, Spinner, Tabs } from '../components/ui';
+import {
+  AppBar,
+  Avatar,
+  Balance,
+  EmptyState,
+  ErrorState,
+  Fab,
+  Icon,
+  ListSkeleton,
+  Page,
+  Skeleton,
+  Spinner,
+  Tabs,
+  useBackToClose,
+} from '../components/ui';
 import { dayParts, monthLabel, relativeTime } from '../lib/date';
 import { nameResolver } from '../lib/names';
+import { useOnline } from '../offline/online';
+import { isLocalId } from '../offline/outbox';
 
 type Tab = 'expenses' | 'balances' | 'settle' | 'activity';
 
@@ -45,6 +63,7 @@ export default function GroupPage() {
           )
         }
       />
+      <PullToRefresh />
       <Page>
         {q.isLoading ? (
           <>
@@ -53,7 +72,7 @@ export default function GroupPage() {
           </>
         ) : noAccess ? (
           <JoinGroup groupId={groupId} />
-        ) : q.error || !d ? (
+        ) : !d ? (
           <ErrorState error={q.error ?? new Error('Group not found')} onRetry={() => q.refetch()} />
         ) : (
           <>
@@ -87,16 +106,16 @@ export default function GroupPage() {
 function OwnershipOffer({ d }: { d: GroupDetail }) {
   const accept = useGroupWrite(d.group.id, 'acceptOwnership');
   const toast = useToast();
+  const online = useOnline();
   const owner = d.members.find((m) => m.email === d.group.ownerEmail)?.displayName ?? d.group.ownerEmail;
   return (
     <div className="card mb-4 bg-brand-50 p-4 text-sm ring-brand-200 dark:bg-brand-950/40 dark:ring-brand-900">
       <p>
-        <b>{owner}</b> wants to make you the owner of this group. Its Google Sheet will move to your Drive, and you'll manage the
-        members.
+        <b>{owner}</b> wants to make you the owner of this group. Its Google Sheet will move to your Drive, and you'll manage the members.
       </p>
       <button
         className="btn-primary mt-3"
-        disabled={accept.isPending}
+        disabled={accept.isPending || !online}
         onClick={() => accept.mutate({}, { onSuccess: () => toast.success("You're now the owner") })}
       >
         {accept.isPending ? <Spinner className="h-4 w-4" /> : 'Become the owner'}
@@ -144,7 +163,8 @@ function MyBalanceCard({ d, me }: { d: GroupDetail; me: string }) {
 
 // ---------------- Expenses ----------------
 
-type FeedItem = { kind: 'expense'; date: string; created: string; e: Expense } | { kind: 'payment'; date: string; created: string; p: Payment };
+type FeedItem =
+  { kind: 'expense'; date: string; created: string; e: Expense } | { kind: 'payment'; date: string; created: string; p: Payment };
 
 function ExpensesTab({ d, me }: { d: GroupDetail; me: string }) {
   const [search, setSearch] = useState('');
@@ -156,10 +176,15 @@ function ExpensesTab({ d, me }: { d: GroupDetail; me: string }) {
     const s = search.trim().toLowerCase();
     const items: FeedItem[] = [
       ...d.expenses
-        .filter((e) => !e.deleted && (!s || e.description.toLowerCase().includes(s) || categoryOf(e.category).label.toLowerCase().includes(s)))
+        .filter(
+          (e) => !e.deleted && (!s || e.description.toLowerCase().includes(s) || categoryOf(e.category).label.toLowerCase().includes(s)),
+        )
         .map((e) => ({ kind: 'expense' as const, date: e.date, created: e.createdAt, e })),
       ...d.payments
-        .filter((p) => !p.deleted && (!s || 'payment'.includes(s) || name(p.from).toLowerCase().includes(s) || name(p.to).toLowerCase().includes(s)))
+        .filter(
+          (p) =>
+            !p.deleted && (!s || 'payment'.includes(s) || name(p.from).toLowerCase().includes(s) || name(p.to).toLowerCase().includes(s)),
+        )
         .map((p) => ({ kind: 'payment' as const, date: p.date, created: p.createdAt, p })),
     ].sort((a, b) => b.date.localeCompare(a.date) || b.created.localeCompare(a.created));
     const byMonth = new Map<string, FeedItem[]>();
@@ -208,7 +233,12 @@ function ExpensesTab({ d, me }: { d: GroupDetail; me: string }) {
                     <p className={`truncate text-sm font-medium ${i.p.pending ? 'opacity-60' : ''}`}>
                       {name(i.p.from)} paid {name(i.p.to)}
                     </p>
-                    {i.p.note && <p className="truncate text-xs text-slate-500">{i.p.note}</p>}
+                    {(i.p.note || i.p.pending || i.p.syncFailed) && (
+                      <p className="truncate text-xs text-slate-500">
+                        {i.p.note}
+                        <SyncNote item={i.p} />
+                      </p>
+                    )}
                   </div>
                   <span className="text-sm font-semibold text-emerald-600 dark:text-emerald-400">{formatMoney(i.p.amountMinor, cur)}</span>
                 </button>
@@ -252,14 +282,14 @@ function ExpenseRow({ e, d, me }: { e: Expense; d: GroupDetail; me: string }) {
   return (
     <Link to={`/g/${d.group.id}/expense/${e.id}`} className={`flex items-center gap-3 px-4 py-3 ${e.pending ? 'opacity-60' : ''}`}>
       <DateBadge iso={e.date} />
-      <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-slate-100 text-xl dark:bg-slate-800">{cat.emoji}</div>
+      <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-slate-100 text-xl dark:bg-slate-800">
+        {cat.emoji}
+      </div>
       <div className="min-w-0 flex-1">
-        <p className="truncate text-sm font-medium">
-          {e.description}
-        </p>
+        <p className="truncate text-sm font-medium">{e.description}</p>
         <p className="truncate text-xs text-slate-500">
           {payerText} {formatMoney(e.amountMinor, cur)}
-          {e.pending && ' · saving…'}
+          <SyncNote item={e} />
         </p>
       </div>
       <div className="shrink-0 text-right">
@@ -298,7 +328,6 @@ function PaymentDetailModal({ d, me, payment, onClose }: { d: GroupDetail; me: s
       </div>
       <button
         className="btn-danger mt-6 w-full"
-        disabled={payment.pending}
         onClick={() => {
           if (!confirm('Delete this payment? Balances will be recalculated.')) return;
           del.mutate({ paymentId: payment.id });
@@ -312,10 +341,13 @@ function PaymentDetailModal({ d, me, payment, onClose }: { d: GroupDetail; me: s
 }
 
 function PaymentShell({ children, onClose }: { children: React.ReactNode; onClose: () => void }) {
+  useBackToClose(true, onClose);
   return (
     <div className="fixed inset-0 z-40 flex items-end justify-center sm:items-center" role="dialog" aria-modal="true">
       <div className="absolute inset-0 bg-slate-900/50 backdrop-blur-sm" onClick={onClose} />
-      <div className="relative w-full rounded-t-3xl bg-white p-6 shadow-xl dark:bg-slate-900 sm:max-w-sm sm:rounded-3xl">{children}</div>
+      <div className="relative w-full rounded-t-3xl bg-white p-6 pb-[calc(1.5rem+env(safe-area-inset-bottom))] shadow-xl dark:bg-slate-900 sm:max-w-sm sm:rounded-3xl">
+        {children}
+      </div>
     </div>
   );
 }
@@ -350,8 +382,12 @@ function BalancesTab({ d, me }: { d: GroupDetail; me: string }) {
             </div>
           </div>
           <div className="mt-2 flex h-1.5 overflow-hidden rounded-full bg-slate-100 dark:bg-slate-800">
-            <div className="flex w-1/2 justify-end">{net < 0 && <div className="h-full rounded-l-full bg-orange-400" style={{ width: `${(-net / max) * 100}%` }} />}</div>
-            <div className="flex w-1/2">{net > 0 && <div className="h-full rounded-r-full bg-emerald-500" style={{ width: `${(net / max) * 100}%` }} />}</div>
+            <div className="flex w-1/2 justify-end">
+              {net < 0 && <div className="h-full rounded-l-full bg-orange-400" style={{ width: `${(-net / max) * 100}%` }} />}
+            </div>
+            <div className="flex w-1/2">
+              {net > 0 && <div className="h-full rounded-r-full bg-emerald-500" style={{ width: `${(net / max) * 100}%` }} />}
+            </div>
           </div>
         </div>
       ))}
@@ -409,13 +445,7 @@ function SettleTab({ d, me }: { d: GroupDetail; me: string }) {
       <button className="btn-secondary mt-4 w-full" onClick={() => setPrefill('blank')}>
         <Icon name="cash" className="h-4 w-4" /> Record a different payment
       </button>
-      <PaymentModal
-        d={d}
-        me={me}
-        open={prefill !== null}
-        prefill={prefill === 'blank' ? null : prefill}
-        onClose={() => setPrefill(null)}
-      />
+      <PaymentModal d={d} me={me} open={prefill !== null} prefill={prefill === 'blank' ? null : prefill} onClose={() => setPrefill(null)} />
     </div>
   );
 }
@@ -427,9 +457,25 @@ function ActivityTab({ d, me }: { d: GroupDetail; me: string }) {
   const restore = useGroupWrite(d.group.id, 'restoreExpense');
   const name = nameResolver(d.members, me);
   if (q.isLoading) return <ListSkeleton rows={6} />;
-  if (q.error) return <ErrorState error={q.error} onRetry={() => q.refetch()} />;
+  if (!q.data && isLocalId(d.group.id))
+    return (
+      <EmptyState emoji="☁️" title="Not synced yet">
+        Activity appears once this group is saved to Google.
+      </EmptyState>
+    );
+  if (!q.data) return <ErrorState error={q.error ?? new Error('Activity could not be loaded')} onRetry={() => q.refetch()} />;
   const deletedIds = new Set(d.expenses.filter((e) => e.deleted).map((e) => e.id));
-  const icon: Record<string, string> = { add: '➕', update: '✏️', delete: '🗑️', restore: '♻️', create: '✨', remove: '👋', leave: '👋', archive: '📦', unarchive: '📤' };
+  const icon: Record<string, string> = {
+    add: '➕',
+    update: '✏️',
+    delete: '🗑️',
+    restore: '♻️',
+    create: '✨',
+    remove: '👋',
+    leave: '👋',
+    archive: '📦',
+    unarchive: '📤',
+  };
   return (
     <div className="card divide-y divide-slate-100 dark:divide-slate-800">
       {(q.data ?? []).map((a, i) => (
@@ -442,7 +488,11 @@ function ActivityTab({ d, me }: { d: GroupDetail; me: string }) {
             </p>
           </div>
           {a.entityType === 'expense' && a.action === 'delete' && deletedIds.has(a.entityId) && (
-            <button className="btn-secondary px-3 py-1.5 text-xs" disabled={restore.isPending} onClick={() => restore.mutate({ expenseId: a.entityId })}>
+            <button
+              className="btn-secondary px-3 py-1.5 text-xs"
+              disabled={restore.isPending}
+              onClick={() => restore.mutate({ expenseId: a.entityId })}
+            >
               {restore.isPending ? <Spinner className="h-3 w-3" /> : 'Restore'}
             </button>
           )}

@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Behind the status and navigation bars: the app bar's colour (white; slate-950 in dark mode). -->
+    <color name="fairshare_background">#FFFFFF</color>
+</resources>

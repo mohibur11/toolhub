@@ -6,3 +6,5 @@ frontend/.env.local
 backend/.clasp.json
 .clasprc.json
 *.log
+# Android app build output (Capacitor copies it into android/; built with npm run build:android)
+frontend/dist-android/

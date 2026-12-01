@@ -9,6 +9,9 @@ import ProfileNameDialog from '../components/ProfileNameDialog';
 import { useToast } from '../components/Toast';
 import { AppBar, Avatar, Balance, ErrorState, Icon, ListSkeleton, Page, Spinner, Toggle } from '../components/ui';
 import { downloadText, groupToCsv } from '../lib/csv';
+import { useOnline } from '../offline/online';
+import { isLocalId } from '../offline/outbox';
+import { outbox } from '../offline/runtime';
 
 export default function GroupSettingsPage() {
   const { groupId = '' } = useParams();
@@ -17,7 +20,13 @@ export default function GroupSettingsPage() {
     <>
       <AppBar back={`/g/${groupId}`} title="Group settings" subtitle={q.data?.group.name} />
       <Page>
-        {q.isLoading ? <ListSkeleton /> : q.error || !q.data ? <ErrorState error={q.error ?? new Error('Group not found')} /> : <Settings d={q.data} />}
+        {q.isLoading ? (
+          <ListSkeleton />
+        ) : !q.data ? (
+          <ErrorState error={q.error ?? new Error('Group not found')} />
+        ) : (
+          <Settings d={q.data} />
+        )}
       </Page>
     </>
   );
@@ -44,6 +53,9 @@ function Settings({ d }: { d: GroupDetail }) {
   const [editingOwnName, setEditingOwnName] = useState(false);
   const [inviting, setInviting] = useState(false);
   const isOwner = d.group.ownerEmail === me.email;
+  const online = useOnline();
+  // Made on this device and not in Google yet.
+  const local = isLocalId(outbox.resolve(d.group.id));
   const dirty = name !== d.group.name || description !== d.group.description;
 
   useEffect(() => {
@@ -71,7 +83,9 @@ function Settings({ d }: { d: GroupDetail }) {
   };
 
   const remove = (m: Member, self: boolean) => {
-    const msg = self ? 'Leave this group? You will lose access to it.' : `Remove ${m.displayName} (${m.email}) from the group? They will lose access to it.`;
+    const msg = self
+      ? 'Leave this group? You will lose access to it.'
+      : `Remove ${m.displayName} (${m.email}) from the group? They will lose access to it.`;
     if (!confirm(msg)) return;
     removeMember.mutate(
       { email: m.email },
@@ -101,7 +115,14 @@ function Settings({ d }: { d: GroupDetail }) {
             <label className="label" htmlFor="s-desc">
               Description
             </label>
-            <textarea id="s-desc" className="input" rows={2} maxLength={300} value={description} onChange={(e) => setDescription(e.target.value)} />
+            <textarea
+              id="s-desc"
+              className="input"
+              rows={2}
+              maxLength={300}
+              value={description}
+              onChange={(e) => setDescription(e.target.value)}
+            />
           </div>
           <p className="text-xs text-slate-500">Currency: {d.group.currency}</p>
           {dirty && (
@@ -158,7 +179,14 @@ function Settings({ d }: { d: GroupDetail }) {
             );
           })}
           <form onSubmit={add} className="flex gap-2 p-3">
-            <input type="email" className="input" placeholder="friend@gmail.com" value={newEmail} onChange={(e) => setNewEmail(e.target.value)} required />
+            <input
+              type="email"
+              className="input"
+              placeholder="friend@gmail.com"
+              value={newEmail}
+              onChange={(e) => setNewEmail(e.target.value)}
+              required
+            />
             <button className="btn-primary shrink-0" disabled={addMember.isPending}>
               {addMember.isPending ? <Spinner className="h-4 w-4" /> : 'Add'}
             </button>
@@ -208,28 +236,31 @@ function Settings({ d }: { d: GroupDetail }) {
         <div className="card divide-y divide-slate-100 dark:divide-slate-800">
           <button
             className="flex w-full items-center gap-3 px-4 py-3 text-left text-sm"
-            onClick={() => downloadText(`${d.group.name.replace(/[^\w-]+/g, '_')}.csv`, groupToCsv(d))}
+            onClick={() => void downloadText(`${d.group.name.replace(/[^\w-]+/g, '_')}.csv`, groupToCsv(d)).catch(() => undefined)}
           >
             <Icon name="download" className="h-5 w-5 text-slate-400" /> Export as CSV
           </button>
-          <a
-            className="flex w-full items-center gap-3 px-4 py-3 text-left text-sm"
-            href={`https://docs.google.com/spreadsheets/d/${d.group.id}/edit`}
-            target="_blank"
-            rel="noreferrer"
-          >
-            <Icon name="sheet" className="h-5 w-5 text-slate-400" /> Open the group's Google Sheet
-          </a>
+          {!local && (
+            <a
+              className="flex w-full items-center gap-3 px-4 py-3 text-left text-sm"
+              href={`https://docs.google.com/spreadsheets/d/${d.group.id}/edit`}
+              target="_blank"
+              rel="noreferrer"
+            >
+              <Icon name="sheet" className="h-5 w-5 text-slate-400" /> Open the group's Google Sheet
+            </a>
+          )}
         </div>
         <p className="mt-2 px-1 text-xs text-slate-500">
-          The group lives in a Google Sheet owned by {isOwner ? 'you' : d.members.find((m) => m.email === d.group.ownerEmail)?.displayName ?? 'the owner'}.
-          Please make changes in the app; editing the sheet by hand can break balances.
+          The group lives in a Google Sheet owned by{' '}
+          {isOwner ? 'you' : (d.members.find((m) => m.email === d.group.ownerEmail)?.displayName ?? 'the owner')}. Please make changes in
+          the app; editing the sheet by hand can break balances.
         </p>
       </section>
 
-      <Access d={d} isOwner={isOwner} />
+      {!local && <Access d={d} isOwner={isOwner} online={online} />}
 
-      {isOwner && <Handover d={d} />}
+      {isOwner && !local && <Handover d={d} online={online} />}
 
       {isOwner && (
         <section className="space-y-3">
@@ -237,13 +268,19 @@ function Settings({ d }: { d: GroupDetail }) {
           <button
             className="btn-secondary w-full"
             disabled={archive.isPending}
-            onClick={() => archive.mutate({ archived: !d.group.archived }, { onSuccess: () => toast.success(d.group.archived ? 'Group restored' : 'Group archived') })}
+            onClick={() =>
+              archive.mutate(
+                { archived: !d.group.archived },
+                { onSuccess: () => toast.success(d.group.archived ? 'Group restored' : 'Group archived') },
+              )
+            }
           >
             {d.group.archived ? 'Unarchive group' : 'Archive group'}
           </button>
           <button
             className="btn-danger w-full"
-            disabled={deleteGroup.isPending}
+            disabled={deleteGroup.isPending || (!online && !local)}
+            title={!online && !local ? 'Needs an internet connection.' : undefined}
             onClick={() => {
               const typed = prompt(
                 `This deletes "${d.group.name}" for everyone: its Google Sheet goes to your Drive's trash and members lose access.\n\nTip: export a CSV first.\n\nType the group name to confirm:`,
@@ -254,6 +291,7 @@ function Settings({ d }: { d: GroupDetail }) {
           >
             {deleteGroup.isPending ? <Spinner className="h-4 w-4" /> : <Icon name="trash" className="h-4 w-4" />} Delete group
           </button>
+          {!online && !local && <p className="px-1 text-xs text-slate-500">Deleting a group needs an internet connection.</p>}
         </section>
       )}
     </div>
@@ -269,7 +307,7 @@ function Badge({ children, tone = 'brand' }: { children: string; tone?: 'brand' 
 }
 
 /** People with Google access to the sheet who aren't members (e.g. shared from Google Sheets, or left over). */
-function Access({ d, isOwner }: { d: GroupDetail; isOwner: boolean }) {
+function Access({ d, isOwner, online }: { d: GroupDetail; isOwner: boolean; online: boolean }) {
   const access = useAccess(d.group.id, isOwner);
   const removeAccess = useRemoveAccess(d.group.id);
   if (!isOwner) return null;
@@ -278,9 +316,11 @@ function Access({ d, isOwner }: { d: GroupDetail; isOwner: boolean }) {
     <section>
       <Heading>Google access</Heading>
       <div className="card p-4 text-sm">
-        {access.isLoading ? (
+        {!access.data && !online ? (
+          <p className="text-slate-600 dark:text-slate-300">Connect to the internet to see who can open this group's sheet.</p>
+        ) : access.isLoading ? (
           <Spinner className="h-4 w-4" />
-        ) : access.error ? (
+        ) : access.error && !access.data ? (
           <p className="text-rose-600">{access.error.message}</p>
         ) : extra.length === 0 ? (
           <p className="text-slate-600 dark:text-slate-300">Only the members above can open this group's sheet.</p>
@@ -291,11 +331,12 @@ function Access({ d, isOwner }: { d: GroupDetail; isOwner: boolean }) {
               {extra.map((a) => (
                 <li key={a.email} className="flex items-center gap-2 py-2">
                   <span className="min-w-0 flex-1 truncate">
-                    {a.email} <span className="text-xs text-slate-500">({a.member === 'removed' ? 'left or removed' : 'not a member'})</span>
+                    {a.email}{' '}
+                    <span className="text-xs text-slate-500">({a.member === 'removed' ? 'left or removed' : 'not a member'})</span>
                   </span>
                   <button
                     className="btn-ghost text-xs text-rose-600"
-                    disabled={removeAccess.isPending}
+                    disabled={removeAccess.isPending || !online}
                     onClick={() => confirm(`Remove ${a.email}'s access to the group's sheet?`) && removeAccess.mutate(a.email)}
                   >
                     Remove access
@@ -311,7 +352,7 @@ function Access({ d, isOwner }: { d: GroupDetail; isOwner: boolean }) {
 }
 
 /** Make another member the owner. They accept from the group page; the sheet then moves to their Drive. */
-function Handover({ d }: { d: GroupDetail }) {
+function Handover({ d, online }: { d: GroupDetail; online: boolean }) {
   const toast = useToast();
   const offer = useGroupWrite(d.group.id, 'offerOwnership');
   const cancel = useGroupWrite(d.group.id, 'cancelOwnershipOffer');
@@ -323,12 +364,17 @@ function Handover({ d }: { d: GroupDetail }) {
     <section>
       <Heading>Hand over the group</Heading>
       <div className="card space-y-3 p-4 text-sm">
+        {!online && <p className="text-xs text-slate-500">Handing a group over needs an internet connection.</p>}
         {pending ? (
           <>
             <p>
               Waiting for <b>{pending.displayName}</b> to accept. They'll see a button when they open the group.
             </p>
-            <button className="btn-secondary w-full" disabled={cancel.isPending} onClick={() => cancel.mutate({}, { onSuccess: () => toast.success('Handover cancelled') })}>
+            <button
+              className="btn-secondary w-full"
+              disabled={cancel.isPending || !online}
+              onClick={() => cancel.mutate({}, { onSuccess: () => toast.success('Handover cancelled') })}
+            >
               Cancel handover
             </button>
           </>
@@ -350,7 +396,7 @@ function Handover({ d }: { d: GroupDetail }) {
               </select>
               <button
                 className="btn-primary shrink-0"
-                disabled={!target || offer.isPending}
+                disabled={!target || offer.isPending || !online}
                 onClick={() => offer.mutate({ email: target }, { onSuccess: () => toast.success('Asked them to become the owner') })}
               >
                 {offer.isPending ? <Spinner className="h-4 w-4" /> : 'Ask'}

@@ -13,7 +13,11 @@ import { newId } from '../lib/id';
 
 const METHODS: { id: SplitMethod; label: string; hint: string }[] = [
   { id: 'EQUAL', label: 'Equally', hint: 'Split evenly between selected people' },
-  { id: 'EXACT', label: 'Amounts', hint: 'Type amounts that are only for one person. What’s left is split equally between the ticked people.' },
+  {
+    id: 'EXACT',
+    label: 'Amounts',
+    hint: 'Type amounts that are only for one person. What’s left is split equally between the ticked people.',
+  },
   { id: 'PERCENT', label: 'Percent', hint: 'Enter a percentage for each person' },
   { id: 'SHARES', label: 'Shares', hint: 'e.g. a couple = 2 shares, a single = 1' },
 ];
@@ -30,7 +34,7 @@ export default function ExpenseFormPage() {
       <Page>
         {q.isLoading ? (
           <ListSkeleton />
-        ) : q.error || !q.data ? (
+        ) : !q.data ? (
           <ErrorState error={q.error ?? new Error('Group not found')} />
         ) : expenseId && !existing ? (
           <ErrorState error={new Error('Expense not found')} />
@@ -150,9 +154,8 @@ function ExpenseForm({ d, existing }: { d: GroupDetail; existing?: Expense }) {
   const shareOf = (email: string) => shares.find((s) => s.email === email)?.shareMinor ?? 0;
 
   // Amounts: what's left of the total after everyone's own amounts, and who shares it.
-  const exactLeft = method === 'EXACT' && amountOk
-    ? amountMinor - splitInputs.reduce((a, s) => a + (Number.isFinite(s.value) ? (s.value ?? 0) : 0), 0)
-    : 0;
+  const exactLeft =
+    method === 'EXACT' && amountOk ? amountMinor - splitInputs.reduce((a, s) => a + (Number.isFinite(s.value) ? (s.value ?? 0) : 0), 0) : 0;
   const restCount = members.filter((m) => included.has(m.email)).length;
 
   /** A problem with the split, explained right under it (the same check also blocks saving). */
@@ -160,7 +163,8 @@ function ExpenseForm({ d, existing }: { d: GroupDetail; existing?: Expense }) {
     if (!amountOk) return null;
     if (method === 'EXACT') {
       if (exactLeft < 0) return `The amounts are ${formatMoney(-exactLeft, cur)} more than the total. Lower some of them.`;
-      if (exactLeft > 0 && restCount === 0) return `${formatMoney(exactLeft, cur)} isn't assigned yet. Tick who shares it, or type more amounts.`;
+      if (exactLeft > 0 && restCount === 0)
+        return `${formatMoney(exactLeft, cur)} isn't assigned yet. Tick who shares it, or type more amounts.`;
       return null;
     }
     if (method === 'PERCENT') {
@@ -170,7 +174,8 @@ function ExpenseForm({ d, existing }: { d: GroupDetail; existing?: Expense }) {
     return null;
   })();
 
-  const payerRemaining = multiPayer && amountOk ? amountMinor - payers.reduce((a, p) => a + (Number.isFinite(p.amountMinor) ? p.amountMinor : 0), 0) : 0;
+  const payerRemaining =
+    multiPayer && amountOk ? amountMinor - payers.reduce((a, p) => a + (Number.isFinite(p.amountMinor) ? p.amountMinor : 0), 0) : 0;
   // Problems already explained next to the field don't need repeating above the Save button.
   const explainedInline = !!remaining || payerRemaining !== 0;
 
@@ -256,7 +261,14 @@ function ExpenseForm({ d, existing }: { d: GroupDetail; existing?: Expense }) {
               required
             />
           </div>
-          <input type="date" className="input h-14 w-40" value={date} onChange={(e) => setDate(e.target.value)} required aria-label="Date" />
+          <input
+            type="date"
+            className="input h-14 w-40"
+            value={date}
+            onChange={(e) => setDate(e.target.value)}
+            required
+            aria-label="Date"
+          />
         </div>
       </div>
 
@@ -264,7 +276,11 @@ function ExpenseForm({ d, existing }: { d: GroupDetail; existing?: Expense }) {
       <div className="card p-4">
         <div className="mb-3 flex items-center justify-between">
           <span className="label mb-0">Paid by</span>
-          <button type="button" className="text-xs font-semibold text-brand-700 dark:text-brand-400" onClick={() => setMultiPayer((m) => !m)}>
+          <button
+            type="button"
+            className="text-xs font-semibold text-brand-700 dark:text-brand-400"
+            onClick={() => setMultiPayer((m) => !m)}
+          >
             {multiPayer ? 'Single payer' : 'Multiple people paid'}
           </button>
         </div>
@@ -408,7 +424,14 @@ function ExpenseForm({ d, existing }: { d: GroupDetail; existing?: Expense }) {
       {/* Extras */}
       <div className="card space-y-3 p-4">
         {showNotes ? (
-          <textarea className="input" rows={2} maxLength={1000} placeholder="Notes" value={notes} onChange={(e) => setNotes(e.target.value)} />
+          <textarea
+            className="input"
+            rows={2}
+            maxLength={1000}
+            placeholder="Notes"
+            value={notes}
+            onChange={(e) => setNotes(e.target.value)}
+          />
         ) : (
           <button type="button" className="text-sm font-medium text-brand-700 dark:text-brand-400" onClick={() => setShowNotes(true)}>
             + Add notes
@@ -418,8 +441,12 @@ function ExpenseForm({ d, existing }: { d: GroupDetail; existing?: Expense }) {
 
       {error && !explainedInline && <Note tone="warn">{error}</Note>}
 
-      <div className="sticky bottom-4 z-10">
-        <button type="submit" className="btn-primary w-full py-3.5 text-base shadow-md shadow-slate-900/10 dark:shadow-black/30" disabled={!canSave}>
+      <div className="sticky bottom-[calc(1rem+env(safe-area-inset-bottom))] z-10">
+        <button
+          type="submit"
+          className="btn-primary w-full py-3.5 text-base shadow-md shadow-slate-900/10 dark:shadow-black/30"
+          disabled={!canSave}
+        >
           {existing ? 'Save changes' : 'Save expense'}
         </button>
       </div>
@@ -449,7 +476,10 @@ function Note({ tone = 'info', children }: { tone?: 'info' | 'warn'; children: R
       ? 'bg-amber-50 text-amber-900 ring-amber-200/80 dark:bg-amber-400/10 dark:text-amber-100 dark:ring-amber-300/20'
       : 'bg-slate-50 text-slate-700 ring-slate-200/80 dark:bg-slate-800/60 dark:text-slate-200 dark:ring-slate-700/60';
   return (
-    <div role={tone === 'warn' ? 'alert' : undefined} className={`mt-3 space-y-1.5 rounded-xl px-3.5 py-3 text-sm leading-snug ring-1 ${look}`}>
+    <div
+      role={tone === 'warn' ? 'alert' : undefined}
+      className={`mt-3 space-y-1.5 rounded-xl px-3.5 py-3 text-sm leading-snug ring-1 ${look}`}
+    >
       {children}
     </div>
   );
@@ -464,7 +494,19 @@ function NoteRow({ label, value, accent }: { label: string; value: string; accen
   );
 }
 
-function PersonRow({ m, me, sub, lead, children }: { m: Member; me: string; sub?: string; lead?: React.ReactNode; children: React.ReactNode }) {
+function PersonRow({
+  m,
+  me,
+  sub,
+  lead,
+  children,
+}: {
+  m: Member;
+  me: string;
+  sub?: string;
+  lead?: React.ReactNode;
+  children: React.ReactNode;
+}) {
   return (
     <div className="flex items-center gap-3">
       {lead}
@@ -478,7 +520,17 @@ function PersonRow({ m, me, sub, lead, children }: { m: Member; me: string; sub?
   );
 }
 
-function AmountInput({ value, onChange, prefix, suffix }: { value: string; onChange: (v: string) => void; prefix?: string; suffix?: string }) {
+function AmountInput({
+  value,
+  onChange,
+  prefix,
+  suffix,
+}: {
+  value: string;
+  onChange: (v: string) => void;
+  prefix?: string;
+  suffix?: string;
+}) {
   return (
     <div className="relative w-32">
       {prefix && <span className="absolute left-3 top-1/2 -translate-y-1/2 text-xs text-slate-400">{prefix}</span>}

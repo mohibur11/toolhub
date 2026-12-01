@@ -5,12 +5,16 @@ import type { GroupSummary } from '@shared/types';
 import { useGroups, useJoinGroups } from '../api/hooks';
 import { useAuth, useMe } from '../auth/AuthContext';
 import CreateGroupModal from './CreateGroupModal';
+import { InstallButton, InstallCard } from '../components/InstallApp';
 import ProfileNameDialog from '../components/ProfileNameDialog';
+import { PullToRefresh } from '../components/PullToRefresh';
 import { useToast } from '../components/Toast';
 import { AppBar, Avatar, AvatarStack, Balance, EmptyState, ErrorState, Icon, ListSkeleton, Page, Spinner } from '../components/ui';
 import { TOOLHUB_URL } from '../config';
 import { pickGroupSheets } from '../google/picker';
 import { relativeTime } from '../lib/date';
+import { useOnline } from '../offline/online';
+import { isNative } from '../platform';
 
 export default function DashboardPage() {
   const me = useMe();
@@ -23,6 +27,7 @@ export default function DashboardPage() {
   const [showArchived, setShowArchived] = useState(false);
   const [editingName, setEditingName] = useState(false);
   const [finding, setFinding] = useState(false);
+  const online = useOnline();
 
   // Groups other people shared with you appear here once you open them (invite link) or find them below.
   const findShared = async () => {
@@ -70,9 +75,12 @@ export default function DashboardPage() {
                   >
                     <Icon name="edit" /> Change your name
                   </button>
-                  <a href={TOOLHUB_URL} className="btn-ghost w-full justify-start">
-                    <Icon name="back" /> Back to Toolhub
-                  </a>
+                  <InstallButton onDone={() => setMenu(false)} />
+                  {!isNative() && (
+                    <a href={TOOLHUB_URL} className="btn-ghost w-full justify-start">
+                      <Icon name="back" /> Back to Toolhub
+                    </a>
+                  )}
                   <button onClick={signOut} className="btn-ghost w-full justify-start">
                     <Icon name="logout" /> Sign out
                   </button>
@@ -82,8 +90,10 @@ export default function DashboardPage() {
           </div>
         }
       />
+      <PullToRefresh />
       <Page>
         <Summary groups={active} />
+        <InstallCard />
 
         <div className="mb-3 mt-6 flex items-center justify-between">
           <h2 className="text-sm font-semibold uppercase tracking-wide text-slate-500">Your groups</h2>
@@ -94,12 +104,12 @@ export default function DashboardPage() {
 
         {groups.isLoading ? (
           <ListSkeleton />
-        ) : groups.error ? (
+        ) : !groups.data && groups.error ? (
           <ErrorState error={groups.error} onRetry={() => groups.refetch()} />
         ) : active.length === 0 ? (
           <EmptyState emoji="🧳" title="No groups yet">
-            Create a group for your next trip, flat or event, and add friends by email. Invited to a group? Open the link
-            you were sent, or find it below.
+            Create a group for your next trip, flat or event, and add friends by email. Invited to a group? Open the link you were sent, or
+            find it below.
           </EmptyState>
         ) : (
           <div className="space-y-3">
@@ -109,9 +119,19 @@ export default function DashboardPage() {
           </div>
         )}
 
-        <button className="btn-ghost mt-4 w-full text-sm" onClick={findShared} disabled={finding}>
+        <button
+          className="btn-ghost mt-4 w-full text-sm"
+          onClick={findShared}
+          disabled={finding || !online}
+          title={online ? undefined : 'Needs an internet connection.'}
+        >
           {finding ? <Spinner className="h-4 w-4" /> : <Icon name="search" className="h-4 w-4" />} Find groups shared with me
         </button>
+        {active.length > 0 && (
+          <p className="mt-1 text-center text-xs text-slate-500">
+            A group someone else made shows here after you open their invite link, or find it with this button (once per group).
+          </p>
+        )}
 
         {archived.length > 0 && (
           <div className="mt-8">

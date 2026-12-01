@@ -4,6 +4,8 @@ import { formatMoney } from '@shared/money';
 import type { Expense, GroupDetail } from '@shared/types';
 import { useActivity, useGroup, useGroupWrite } from '../api/hooks';
 import { useMe } from '../auth/AuthContext';
+import { PullToRefresh } from '../components/PullToRefresh';
+import { SyncNote } from '../components/SyncStatus';
 import { AppBar, Avatar, ErrorState, Icon, ListSkeleton, Page } from '../components/ui';
 import { formatDate, relativeTime } from '../lib/date';
 import { nameResolver } from '../lib/names';
@@ -29,10 +31,11 @@ export default function ExpenseDetailPage() {
           )
         }
       />
+      <PullToRefresh />
       <Page>
         {q.isLoading ? (
           <ListSkeleton />
-        ) : q.error || !q.data ? (
+        ) : !q.data ? (
           <ErrorState error={q.error ?? new Error('Group not found')} />
         ) : !e ? (
           <ErrorState error={new Error('Expense not found')} />
@@ -71,20 +74,24 @@ function Detail({ d, e }: { d: GroupDetail; e: Expense }) {
 
       <div className="card p-5">
         <div className="flex items-start gap-4">
-          <div className="flex h-14 w-14 shrink-0 items-center justify-center rounded-2xl bg-slate-100 text-3xl dark:bg-slate-800">{cat.emoji}</div>
+          <div className="flex h-14 w-14 shrink-0 items-center justify-center rounded-2xl bg-slate-100 text-3xl dark:bg-slate-800">
+            {cat.emoji}
+          </div>
           <div className="min-w-0 flex-1">
             <h2 className="text-lg font-semibold">{e.description}</h2>
             <p className="text-3xl font-bold">{formatMoney(e.amountMinor, cur)}</p>
             <p className="mt-1 text-xs text-slate-500">
               {formatDate(e.date)} · {cat.label} ·{' '}
-              {e.splitMethod === 'EXACT' && e.shares.some((s) => s.rest) ? 'split by amounts, the rest equally' : METHOD_LABEL[e.splitMethod]}
+              {e.splitMethod === 'EXACT' && e.shares.some((s) => s.rest)
+                ? 'split by amounts, the rest equally'
+                : METHOD_LABEL[e.splitMethod]}
             </p>
           </div>
         </div>
         <p className="mt-4 text-xs text-slate-500">
           Added by {name(e.createdBy)} {e.createdAt && `on ${formatDate(e.createdAt)}`}
           {e.updatedAt && e.updatedAt !== e.createdAt && ` · last edited by ${name(e.updatedBy)} ${relativeTime(e.updatedAt)}`}
-          {e.pending && ' · saving…'}
+          <SyncNote item={e} />
         </p>
       </div>
 
@@ -104,10 +111,20 @@ function Detail({ d, e }: { d: GroupDetail; e: Expense }) {
                 )}
                 {share && (
                   <p className={paid > 0 ? 'text-xs text-slate-500' : ''}>
-                    {paid > 0 ? 'and owes' : <><b>{name(email)}</b> {email === me.email ? 'owe' : 'owes'}</>} {formatMoney(share.shareMinor, cur)}
+                    {paid > 0 ? (
+                      'and owes'
+                    ) : (
+                      <>
+                        <b>{name(email)}</b> {email === me.email ? 'owe' : 'owes'}
+                      </>
+                    )}{' '}
+                    {formatMoney(share.shareMinor, cur)}
                     {e.splitMethod === 'PERCENT' && ` (${share.input}%)`}
                     {e.splitMethod === 'SHARES' && ` (${share.input} share${share.input === 1 ? '' : 's'})`}
-                    {e.splitMethod === 'EXACT' && share.rest && (share.input ?? 0) > 0 && share.shareMinor > (share.input ?? 0) &&
+                    {e.splitMethod === 'EXACT' &&
+                      share.rest &&
+                      (share.input ?? 0) > 0 &&
+                      share.shareMinor > (share.input ?? 0) &&
                       ` (${formatMoney(share.input ?? 0, cur)} own + ${formatMoney(share.shareMinor - (share.input ?? 0), cur)} of the rest)`}
                     {e.splitMethod === 'EXACT' && share.rest && !share.input && ' (equal part of the rest)'}
                   </p>
@@ -141,7 +158,6 @@ function Detail({ d, e }: { d: GroupDetail; e: Expense }) {
       {!e.deleted && (
         <button
           className="btn-danger w-full"
-          disabled={e.pending}
           onClick={() => {
             if (!confirm(`Delete "${e.description}"? You can restore it later from Activity.`)) return;
             del.mutate({ expenseId: e.id });

@@ -58,8 +58,10 @@ export interface Expense {
   updatedBy: string;
   updatedAt: string;
   deleted: boolean;
-  /** Client-only: set while an optimistic write is in flight. */
+  /** Client-only: set while a change is saved on this device but not yet in the group's sheet. */
   pending?: boolean;
+  /** Client-only: the change couldn't be synced (see the sync list). */
+  syncFailed?: boolean;
 }
 
 export interface Payment {
@@ -73,6 +75,7 @@ export interface Payment {
   createdAt: string;
   deleted: boolean;
   pending?: boolean;
+  syncFailed?: boolean;
 }
 
 export interface Transfer {
@@ -172,7 +175,8 @@ export interface ApiActions {
   me: { req: Record<string, never>; res: { user: User } };
   listGroups: { req: Record<string, never>; res: GroupSummary[] };
   createGroup: {
-    req: { name: string; description: string; currency: string; memberEmails: string[] };
+    /** `clientId` makes a retried create find the sheet the first attempt made instead of making a second one. */
+    req: { name: string; description: string; currency: string; memberEmails: string[]; clientId?: string };
     res: GroupDetail;
   };
   /** Open a group shared with me (after picking it in Google's file picker): adds me to its members if needed. */
@@ -191,7 +195,9 @@ export interface ApiActions {
   removeMember: { req: { groupId: string; email: string }; res: GroupDetail | null };
   getGroup: { req: { groupId: string }; res: GroupDetail };
   addExpense: { req: { groupId: string; expense: ExpenseInput; clientId?: string }; res: GroupDetail };
-  updateExpense: { req: { groupId: string; expenseId: string; expense: ExpenseInput }; res: GroupDetail };
+  /** `baseUpdatedAt`: the expense's updatedAt when the edit started. If someone else changed it since, the later
+   *  edit wins (an older edit fails with STALE). */
+  updateExpense: { req: { groupId: string; expenseId: string; expense: ExpenseInput; baseUpdatedAt?: string }; res: GroupDetail };
   deleteExpense: { req: { groupId: string; expenseId: string }; res: GroupDetail };
   restoreExpense: { req: { groupId: string; expenseId: string }; res: GroupDetail };
   addPayment: { req: { groupId: string; payment: PaymentInput; clientId?: string }; res: GroupDetail };
@@ -219,5 +225,7 @@ export type ApiErrorCode =
   | 'NOT_FOUND'
   | 'INVALID'
   | 'CONFLICT'
+  /** An edit made earlier (e.g. offline) lost to a newer edit by someone else; nothing was changed. */
+  | 'STALE'
   | 'BUSY'
   | 'INTERNAL';

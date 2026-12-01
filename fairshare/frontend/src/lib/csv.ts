@@ -1,6 +1,7 @@
 import { categoryOf } from '@shared/categories';
 import { minorToInput } from '@shared/money';
 import type { GroupDetail } from '@shared/types';
+import { saveTextFile } from '../platform';
 
 const cell = (v: string | number) => {
   const s = String(v);
@@ -23,7 +24,14 @@ export function groupToCsv(d: GroupDetail): string {
     items.push({
       date: e.date,
       created: e.createdAt,
-      cells: [e.date, e.description, categoryOf(e.category).label, minorToInput(e.amountMinor, cur), cur, ...people.map((p) => minorToInput(effect(p), cur))],
+      cells: [
+        e.date,
+        e.description,
+        categoryOf(e.category).label,
+        minorToInput(e.amountMinor, cur),
+        cur,
+        ...people.map((p) => minorToInput(effect(p), cur)),
+      ],
     });
   }
   for (const p of d.payments) {
@@ -32,7 +40,14 @@ export function groupToCsv(d: GroupDetail): string {
     items.push({
       date: p.date,
       created: p.createdAt,
-      cells: [p.date, `${name(p.from)} paid ${name(p.to)}`, 'Payment', minorToInput(p.amountMinor, cur), cur, ...people.map((x) => minorToInput(effect(x), cur))],
+      cells: [
+        p.date,
+        `${name(p.from)} paid ${name(p.to)}`,
+        'Payment',
+        minorToInput(p.amountMinor, cur),
+        cur,
+        ...people.map((x) => minorToInput(effect(x), cur)),
+      ],
     });
   }
   items.sort((a, b) => a.date.localeCompare(b.date) || a.created.localeCompare(b.created));
@@ -42,12 +57,7 @@ export function groupToCsv(d: GroupDetail): string {
   return rows.map((r) => r.map(cell).join(',')).join('\n');
 }
 
-export function downloadText(filename: string, text: string, mime = 'text/csv;charset=utf-8') {
-  const blob = new Blob(['﻿' + text], { type: mime });
-  const url = URL.createObjectURL(blob);
-  const a = document.createElement('a');
-  a.href = url;
-  a.download = filename;
-  a.click();
-  setTimeout(() => URL.revokeObjectURL(url), 1000);
+/** Save the export (with a BOM so Excel reads UTF-8): a download on the website, the share sheet in the app. */
+export function downloadText(filename: string, text: string, mime = 'text/csv;charset=utf-8'): Promise<void> {
+  return saveTextFile(filename, text, mime);
 }

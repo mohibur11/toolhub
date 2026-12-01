@@ -5,10 +5,10 @@ import { CURRENCIES, formatMoney } from '@shared/money';
 import { describeSplit } from '@shared/split';
 import type { AccessEntry, ApiAction, ApiActions, Expense, GroupDetail, GroupSummary, User } from '@shared/types';
 import { ApiError, invalid, toApiError } from './errors';
-import type { GoogleApi } from './google';
+import type { Cell, GoogleApi } from './google';
 import { emptyTabs, GroupDoc, readActivity, type MemberRow } from './groupDoc';
 import { IndexStore } from './personalIndex';
-import { APP_MARKER, SCHEMA_VERSION, sheetTitle, TABS } from './schema';
+import { APP_MARKER, SCHEMA_VERSION, sheetTitle, TABS, toRow } from './schema';
 import { clientIdOr, email, text, validateExpense, validatePayment } from './validate';
 
 type Req<A extends ApiAction> = ApiActions[A]['req'];
@@ -57,7 +57,12 @@ export function createDataApi(deps: DataDeps): DataApi {
   async function me(): Promise<User> {
     const [acct, ix] = await Promise.all([deps.account(), index.get()]);
     const mail = acct.email.toLowerCase();
-    return { email: mail, name: ix.profileName || acct.googleName || mail.split('@')[0], googleName: acct.googleName, pictureUrl: acct.pictureUrl };
+    return {
+      email: mail,
+      name: ix.profileName || acct.googleName || mail.split('@')[0],
+      googleName: acct.googleName,
+      pictureUrl: acct.pictureUrl,
+    };
   }
 
   async function open(groupId: string) {
@@ -137,6 +142,19 @@ export function createDataApi(deps: DataDeps): DataApi {
     return doc.detail();
   }
 
+  /** The group sheet an earlier attempt of the same create made (same title, same createId in Meta), if any. */
+  async function findCreated(title: string, createId: string): Promise<GroupDoc | null> {
+    for (const id of await google.findSpreadsheets(title)) {
+      try {
+        const doc = await GroupDoc.load(google, id, nowIso);
+        if (doc.meta.createId === createId) return doc;
+      } catch {
+        // not a FairShare sheet, or not ours to open: keep looking
+      }
+    }
+    return null;
+  }
+
   async function setExpenseDeleted(groupId: string, expenseId: string, deleted: boolean) {
     const { doc, user } = await asMember(groupId);
     const e = doc.expenses.find((x) => x.id === expenseId);
@@ -194,9 +212,7 @@ export function createDataApi(deps: DataDeps): DataApi {
       });
       if (failed.signin) throw failed.signin;
       if (gone.length) await index.remove(gone);
-      return rows
-        .filter((r): r is GroupSummary => r !== null)
-        .sort((a, b) => b.lastActivityAt.localeCompare(a.lastActivityAt));
+      return rows.filter((r): r is GroupSummary => r !== null).sort((a, b) => b.lastActivityAt.localeCompare(a.lastActivityAt));
     },
 
     async createGroup(req) {
@@ -206,44 +222,59 @@ export function createDataApi(deps: DataDeps): DataApi {
       if (!CURRENCIES.some((c) => c.code === req.currency)) invalid('Unsupported currency');
       const others = [...new Set((req.memberEmails ?? []).map(email))].filter((e) => e !== user.email);
       if (others.length + 1 > MAX_MEMBERS) invalid(`A group can have at most ${MAX_MEMBERS} members`);
-
-      const id = await google.createSpreadsheet(sheetTitle(name), TABS);
-      const doc = new GroupDoc(id, { id, name: sheetTitle(name), trashed: false, ownedByMe: true, ownerEmail: user.email }, emptyTabs(), nowIso);
+      const createId = req.clientId ? clientIdOr(req.clientId, newId) : '';
+      const title = sheetTitle(name);
       const now = nowIso();
-      const meta: [string, string | number | boolean][] = [
-        ['app', APP_MARKER],
-        ['schemaVersion', SCHEMA_VERSION],
-        ['name', name],
-        ['description', description],
-        ['currency', req.currency],
-        ['createdBy', user.email],
-        ['createdAt', now],
-        ['simplifyDebts', true],
-        ['archived', false],
-        ['pendingOwner', ''],
-        ['note', 'Managed by FairShare. Change data in the app so balances stay correct.'],
-      ];
-      meta.forEach(([k, v]) => doc.setMeta(k, v));
-      [user.email, ...others].forEach((e, i) =>
-        doc.append('Members', {
-          email: e,
-          role: i === 0 ? 'owner' : 'member',
-          active: true,
-          name: i === 0 ? user.name : '',
-          nickname: '',
-          pictureUrl: i === 0 ? user.pictureUrl ?? '' : '',
-          addedBy: user.email,
-          addedAt: now,
-          joinedAt: i === 0 ? now : '',
-        }),
-      );
-      doc.log(user, 'create', 'group', id, `${user.name} created the group "${name}"`);
-      await doc.commit(google);
-      await index.add(id, name, now);
 
-      // Share once the data is in place, so nobody opens a half-made group.
+      // A retry of a create whose answer was lost (e.g. the connection dropped): finish the sheet it made.
+      const found = createId ? await findCreated(title, createId) : null;
+      let doc: GroupDoc;
+      if (found) doc = found;
+      else {
+        const meta: [string, Cell][] = [
+          ['app', APP_MARKER],
+          ['schemaVersion', SCHEMA_VERSION],
+          ['name', name],
+          ['description', description],
+          ['currency', req.currency],
+          ['createdBy', user.email],
+          ['createdAt', now],
+          ['simplifyDebts', true],
+          ['archived', false],
+          ['pendingOwner', ''],
+          ['note', 'Managed by FairShare. Change data in the app so balances stay correct.'],
+        ];
+        if (createId) meta.push(['createId', createId]);
+        // The settings go in with the sheet itself, so a sheet made by FairShare is always recognisable.
+        const metaRows = meta.map(([key, value]) => toRow(TABS.Meta, { key, value }));
+        const id = await google.createSpreadsheet(title, TABS, { Meta: metaRows });
+        const tabs = emptyTabs();
+        tabs.Meta.push(...metaRows);
+        doc = new GroupDoc(id, { id, name: title, trashed: false, ownedByMe: true, ownerEmail: user.email }, tabs, nowIso);
+      }
+      if (!doc.member(user.email)) {
+        [user.email, ...others].forEach((e, i) =>
+          doc.append('Members', {
+            email: e,
+            role: i === 0 ? 'owner' : 'member',
+            active: true,
+            name: i === 0 ? user.name : '',
+            nickname: '',
+            pictureUrl: i === 0 ? (user.pictureUrl ?? '') : '',
+            addedBy: user.email,
+            addedAt: now,
+            joinedAt: i === 0 ? now : '',
+          }),
+        );
+        doc.log(user, 'create', 'group', doc.id, `${user.name} created the group "${name}"`);
+        await doc.commit(google);
+      }
+      await index.add(doc.id, name, now);
+
+      // Share once the data is in place, so nobody opens a half-made group. (A retry skips people already shared.)
+      const hasAccess = found ? new Set((await google.listPermissions(doc.id)).map((p) => p.email.toLowerCase())) : new Set<string>();
       const failed: string[] = [];
-      for (const target of others) {
+      for (const target of others.filter((t) => !hasAccess.has(t))) {
         try {
           await shareWith(doc, target, user);
         } catch (e) {
@@ -292,7 +323,13 @@ export function createDataApi(deps: DataDeps): DataApi {
       const { doc, user } = await asOwner(req.groupId, 'archive the group');
       if (doc.info.archived === !!req.archived) return doc.detail();
       doc.setMeta('archived', !!req.archived);
-      doc.log(user, req.archived ? 'archive' : 'unarchive', 'group', doc.id, `${user.name} ${req.archived ? 'archived' : 'unarchived'} the group`);
+      doc.log(
+        user,
+        req.archived ? 'archive' : 'unarchive',
+        'group',
+        doc.id,
+        `${user.name} ${req.archived ? 'archived' : 'unarchived'} the group`,
+      );
       return finish(doc);
     },
 
@@ -308,10 +345,12 @@ export function createDataApi(deps: DataDeps): DataApi {
       const target = email(req.email);
       const { doc, user } = await asMember(req.groupId);
       const existing = doc.member(target);
+      const now = nowIso();
+      // A retry of an add that already went through: nothing to do.
+      if (existing?.active && existing.addedBy === user.email && existing.addedAt === now) return doc.detail();
       if (existing?.active) throw new ApiError('CONFLICT', `${target} is already in this group`);
       if (doc.activeEmails().size >= MAX_MEMBERS) invalid(`A group can have at most ${MAX_MEMBERS} members`);
       await shareWith(doc, target, user);
-      const now = nowIso();
       if (existing) doc.updateRow('Members', existing._row, { active: true, addedBy: user.email, addedAt: now });
       else
         doc.append('Members', {
@@ -332,10 +371,19 @@ export function createDataApi(deps: DataDeps): DataApi {
     /** The owner can remove anyone else; anyone can leave. Their balance must be settled first. */
     async removeMember(req) {
       const target = email(req.email);
-      const { doc, user } = await asMember(req.groupId);
-      const m = doc.member(target);
-      if (!m?.active) throw new ApiError('NOT_FOUND', `${target} is not in this group`);
+      const { doc, user, mine } = await open(req.groupId);
       const self = target === user.email;
+      // Someone who already left may repeat "leave" (its first answer was lost), to finish removing their access.
+      if (!mine?.active && !(self && mine)) throw new ApiError('FORBIDDEN', 'You are not a member of this group');
+      const m = doc.member(target);
+      if (!m) throw new ApiError('NOT_FOUND', `${target} is not in this group`);
+      if (!m.active) {
+        // Already removed (by someone else, or by an earlier attempt of this request): just make sure access is gone.
+        if (self || doc.isOwner(user.email)) await revokeAccess(doc, target).catch(() => undefined);
+        if (!self) return doc.detail();
+        await index.remove([doc.id]);
+        return null;
+      }
       if (!self && !doc.isOwner(user.email)) throw new ApiError('FORBIDDEN', 'Only the group owner can remove members');
       if (doc.isOwner(target))
         throw new ApiError('FORBIDDEN', self ? 'Make another member the owner before you leave' : 'The group owner cannot be removed');
@@ -363,7 +411,13 @@ export function createDataApi(deps: DataDeps): DataApi {
       if (m.nickname === nickname) return doc.detail();
       const before = doc.nameOf(target);
       doc.updateRow('Members', m._row, { nickname });
-      doc.log(user, 'rename', 'member', target, nickname ? `${user.name} renamed ${before} to "${nickname}"` : `${user.name} reset the name of ${before}`);
+      doc.log(
+        user,
+        'rename',
+        'member',
+        target,
+        nickname ? `${user.name} renamed ${before} to "${nickname}"` : `${user.name} reset the name of ${before}`,
+      );
       return finish(doc);
     },
 
@@ -408,10 +462,19 @@ export function createDataApi(deps: DataDeps): DataApi {
       const { doc, user } = await asMember(req.groupId);
       const existing = doc.expenses.find((x) => x.id === req.expenseId);
       if (!existing) throw new ApiError('NOT_FOUND', 'Expense not found');
+      const now = nowIso();
+      // A retry of an edit that already went through (its answer was lost): nothing to do.
+      if (existing.updatedBy === user.email && existing.updatedAt === now) return doc.detail();
       if (existing.deleted) throw new ApiError('CONFLICT', 'Restore this expense before editing it');
+      // Someone else changed it after this edit started: the later edit wins.
+      if (req.baseUpdatedAt && existing.updatedAt !== req.baseUpdatedAt && existing.updatedAt > now)
+        throw new ApiError(
+          'STALE',
+          `${doc.nameOf(existing.updatedBy)} changed "${existing.description}" after you edited it, so their newer version was kept.`,
+        );
       const fields = validateExpense(req.expense, doc.activeEmails());
       const { _row, ...before } = existing;
-      const after: Expense = { ...before, ...fields, updatedBy: user.email, updatedAt: nowIso() };
+      const after: Expense = { ...before, ...fields, updatedBy: user.email, updatedAt: now };
       doc.saveExpense(after, describeSplit(after.splitMethod, after.shares, doc.nameOf, doc.info.currency), _row);
       doc.log(
         user,
@@ -433,7 +496,13 @@ export function createDataApi(deps: DataDeps): DataApi {
       const id = clientIdOr(req.clientId, newId);
       if (doc.payments.some((x) => x.id === id)) return doc.detail();
       doc.addPayment({ id, ...p, createdBy: user.email, createdAt: nowIso(), deleted: false });
-      doc.log(user, 'add', 'payment', id, `${doc.nameOf(p.from)} paid ${doc.nameOf(p.to)} ${formatMoney(p.amountMinor, doc.info.currency)}`);
+      doc.log(
+        user,
+        'add',
+        'payment',
+        id,
+        `${doc.nameOf(p.from)} paid ${doc.nameOf(p.to)} ${formatMoney(p.amountMinor, doc.info.currency)}`,
+      );
       return finish(doc);
     },
 
@@ -507,7 +576,8 @@ export function createDataApi(deps: DataDeps): DataApi {
       const target = email(req.email);
       const { doc } = await asOwner(req.groupId, "remove people's access");
       if (doc.isOwner(target)) invalid("The owner's access can't be removed");
-      if (doc.member(target)?.active) throw new ApiError('CONFLICT', `${doc.nameOf(target)} is a member. Remove them from the group instead.`);
+      if (doc.member(target)?.active)
+        throw new ApiError('CONFLICT', `${doc.nameOf(target)} is a member. Remove them from the group instead.`);
       await revokeAccess(doc, target);
       return accessList(doc);
     },

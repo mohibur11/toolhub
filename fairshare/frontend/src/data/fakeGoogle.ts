@@ -34,6 +34,12 @@ export class FakeGoogle {
   expired = new Set<string>();
   /** File IDs whose next request fails with a server error. */
   flaky = new Set<string>();
+  /** Accounts with no connection: every call fails before reaching Google. */
+  offline = new Set<string>();
+  /** File IDs whose next write is applied, but the answer never arrives (the connection drops). */
+  loseNextAnswer = new Set<string>();
+  /** Accounts whose next spreadsheet create is made, but the answer never arrives. */
+  loseNextCreate = new Set<string>();
   requests = 0;
   private seq = 0;
 
@@ -63,6 +69,7 @@ export class FakeGoogle {
     const world = this;
 
     const call = (fileId?: string) => {
+      if (world.offline.has(me)) throw new GoogleError(0, 'network', 'Network error. Check your connection and try again.');
       world.requests++;
       if (world.expired.has(me)) throw new GoogleError(401, 'authError', 'Request had invalid authentication credentials.');
       if (fileId && world.flaky.delete(fileId)) throw new GoogleError(503, 'backendError', 'Backend Error');
@@ -76,7 +83,8 @@ export class FakeGoogle {
       return f;
     };
     const ownerOnly = (f: FakeFile) => {
-      if (f.owner !== me) throw new GoogleError(403, 'insufficientFilePermissions', 'The user does not have sufficient permissions for this file.');
+      if (f.owner !== me)
+        throw new GoogleError(403, 'insufficientFilePermissions', 'The user does not have sufficient permissions for this file.');
     };
     const tab = (f: FakeFile, name: string) => {
       const rows = f.tabs.get(name);
@@ -85,7 +93,7 @@ export class FakeGoogle {
     };
 
     return {
-      async createSpreadsheet(title, tabs) {
+      async createSpreadsheet(title, tabs, rows = {}) {
         call();
         const id = world.newId('sheet');
         world.files.set(id, {
@@ -96,10 +104,17 @@ export class FakeGoogle {
           trashed: false,
           writersCanShare: true,
           permissions: new Map([[me, { id: `perm-${me}`, role: 'owner', pendingOwner: false }]]),
-          tabs: new Map(Object.entries(tabs).map(([name, headers]) => [name, [[...headers]]])),
+          tabs: new Map(Object.entries(tabs).map(([name, headers]) => [name, [[...headers], ...(rows[name] ?? []).map((r) => [...r])]])),
         });
         world.grants.add(`${me}|${id}`);
+        if (world.loseNextCreate.delete(me)) throw new GoogleError(0, 'network', 'Network error. Check your connection and try again.');
         return id;
+      },
+      async findSpreadsheets(name) {
+        call();
+        return [...world.files.values()]
+          .filter((f) => f.title === name && !f.trashed && world.grants.has(`${me}|${f.id}`))
+          .map((f) => f.id);
       },
       async readTabs(fileId, names) {
         const f = open(fileId);
@@ -119,6 +134,7 @@ export class FakeGoogle {
             rows[op.rowIndex] = [...op.row];
           }
         }
+        if (world.loseNextAnswer.delete(fileId)) throw new GoogleError(0, 'network', 'Network error. Check your connection and try again.');
       },
       async getFile(fileId) {
         const f = open(fileId);

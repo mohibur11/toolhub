@@ -1,7 +1,24 @@
 // Google's file picker. With the drive.file permission, FairShare can only open a sheet someone shared with you
 // after you select it here (once per group). It never sees your other files.
+// The website uses Google's web picker. The Android app can't (it needs a browser signed in to Google), so it uses
+// the picker built into Android's Google sign-in sheet instead.
 import { GOOGLE_API_KEY, GOOGLE_APP_ID } from '../config';
-import { accessToken } from './auth';
+import { isNative } from '../platform';
+import { ensureToken } from './auth';
+import { NativeGoogleAuth } from './nativeAuth';
+
+const SHEET_MIME = 'application/vnd.google-apps.spreadsheet';
+
+async function pickNative(fileId?: string): Promise<PickedFile[]> {
+  try {
+    const r = await NativeGoogleAuth.pickFiles(fileId ? { fileIds: fileId } : { mimeTypes: SHEET_MIME, multiple: true });
+    return r.fileIds.map((id) => ({ id, name: '' }));
+  } catch (e) {
+    const err = e as { code?: string; message?: string };
+    if (err.code === 'cancelled') return [];
+    throw new Error(err.message || "Google's file picker didn't open. Try again.");
+  }
+}
 
 let loading: Promise<void> | null = null;
 
@@ -32,10 +49,11 @@ export interface PickedFile {
  * the FairShare sheets shared with you and allows picking several.
  */
 export async function pickGroupSheets(opts: { fileId?: string } = {}): Promise<PickedFile[]> {
+  if (isNative()) return pickNative(opts.fileId);
   const apiKey = GOOGLE_API_KEY;
   const appId = GOOGLE_APP_ID;
   if (!apiKey || !appId) throw new Error('FairShare is not configured for the file picker (missing API key).');
-  const token = accessToken();
+  const token = await ensureToken();
   await loadPicker();
   const p = window.google!.picker!;
   const view = new p.DocsView(p.ViewId.SPREADSHEETS).setMode(p.DocsViewMode.LIST);

@@ -4,9 +4,14 @@
 //   Google may show its account or permission screen the first time.
 // - Mid-session renewal: Google's popup. Browsers only allow popups straight after a click, so this runs from a
 //   tap (the "Continue" banner, or any tap in the last minutes before the token runs out).
+// - Android app: Android's own Google sign-in (nativeAuth.ts). It renews the token with no screen at all, so
+//   API calls just ask ensureToken() for a fresh one.
 import { GoogleError } from '../data/google';
 import type { Account } from '../data/actions';
 import { APP_URL, GOOGLE_CLIENT_ID } from '../config';
+import { isOnline } from '../offline/online';
+import { isNative } from '../platform';
+import { NativeGoogleAuth } from './nativeAuth';
 
 const DRIVE_SCOPES = ['https://www.googleapis.com/auth/drive.file', 'https://www.googleapis.com/auth/drive.appdata'];
 export const SCOPES = ['openid', 'email', 'profile', ...DRIVE_SCOPES];
@@ -74,6 +79,59 @@ export function signOutLocally() {
   storage.set(HINT_KEY, null);
   storage.set(ACCOUNT_KEY, null);
   account = null;
+  if (isNative()) void NativeGoogleAuth.signOut().catch(() => undefined);
+}
+
+// ---- Android app ----
+
+/** Android doesn't say when its token expires; Google's tokens last an hour, so renew well before that. */
+const NATIVE_TOKEN_SECONDS = 50 * 60;
+let nativeRenewal: Promise<void> | null = null;
+
+/** Android sign-in errors that mean the user has to act (anything else is treated as a passing network problem). */
+const NEEDS_USER = ['interaction_required', 'signin_required', 'missing_scopes', 'cancelled', 'not_configured'];
+
+/** Sign in with Android's account sheet (and the Drive permission screen the first time). */
+export async function signInNative(): Promise<void> {
+  if (!GOOGLE_CLIENT_ID) throw new Error('FairShare is not configured (no Google client ID)');
+  const r = await NativeGoogleAuth.signIn({ serverClientId: GOOGLE_CLIENT_ID });
+  setToken(r.accessToken, NATIVE_TOKEN_SECONDS);
+  rememberEmail(r.email.toLowerCase());
+}
+
+/** A fresh token from Android's sign-in. `interactive` allows Google's permission screen if it's needed. */
+export function renewNative(interactive = false): Promise<void> {
+  const run = () =>
+    NativeGoogleAuth.getToken({ interactive }).then((r) => {
+      setToken(r.accessToken, NATIVE_TOKEN_SECONDS);
+      rememberEmail(r.email.toLowerCase());
+    });
+  if (interactive) return run();
+  nativeRenewal ??= run().finally(() => (nativeRenewal = null));
+  return nativeRenewal;
+}
+
+/** The token for an API call. The Android app renews it first if needed; the website can't without a tap. */
+export async function ensureToken(): Promise<string> {
+  if (current && current.expiresAt - Date.now() > 60_000) return current.token;
+  if (!isNative()) return accessToken();
+  try {
+    await renewNative(false);
+  } catch (e) {
+    const code = (e as { code?: string }).code ?? '';
+    if (!isOnline() || !NEEDS_USER.includes(code))
+      throw new GoogleError(0, 'network', 'Network error. Check your connection and try again.');
+    throw new GoogleError(401, 'expired', 'Google sign-in expired');
+  }
+  return accessToken();
+}
+
+/** Google rejected `token`. Returns whether asking again can help (the Android app gets a new one quietly). */
+export async function rejectToken(token: string): Promise<boolean> {
+  dropToken();
+  if (!isNative()) return false;
+  await NativeGoogleAuth.clearToken({ token }).catch(() => undefined);
+  return true;
 }
 
 // ---- redirect sign-in ----
@@ -188,17 +246,18 @@ let accountFor = '';
 
 /** Email, name and photo of the signed-in Google account (read once per token). */
 export async function fetchAccount(): Promise<Account> {
-  const token = accessToken();
-  if (account && accountFor === token) return account;
   let res: Response;
-  try {
-    res = await fetch('https://www.googleapis.com/oauth2/v3/userinfo', { headers: { Authorization: `Bearer ${token}` } });
-  } catch {
-    throw new GoogleError(0, 'network', 'Network error. Check your connection and try again.');
-  }
-  if (res.status === 401) {
-    dropToken();
-    throw new GoogleError(401, 'expired', 'Google sign-in expired');
+  let token = '';
+  for (let retried = false; ; retried = true) {
+    token = await ensureToken();
+    if (account && accountFor === token) return account;
+    try {
+      res = await fetch('https://www.googleapis.com/oauth2/v3/userinfo', { headers: { Authorization: `Bearer ${token}` } });
+    } catch {
+      throw new GoogleError(0, 'network', 'Network error. Check your connection and try again.');
+    }
+    if (res.status !== 401) break;
+    if (retried || !(await rejectToken(token))) throw new GoogleError(401, 'expired', 'Google sign-in expired');
   }
   if (!res.ok) throw new GoogleError(res.status, 'userinfo', `Couldn't read your Google profile (HTTP ${res.status})`);
   const info = (await res.json()) as { email?: string; name?: string; picture?: string };

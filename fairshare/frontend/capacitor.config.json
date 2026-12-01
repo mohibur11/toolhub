@@ -1,0 +1,19 @@
+{
+  "appId": "io.github.mohibur11.fairshare",
+  "appName": "FairShare",
+  "webDir": "dist-android",
+  "android": {
+    "path": "android"
+  },
+  "plugins": {
+    "SystemBars": {
+      "insetsHandling": "native",
+      "initialViewportFitValueHint": "cover"
+    },
+    "SplashScreen": {
+      "launchAutoHide": false,
+      "backgroundColor": "#059669",
+      "showSpinner": false
+    }
+  }
+}
