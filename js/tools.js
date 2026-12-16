@@ -34,4 +34,11 @@ export const TOOLS = [
     description: "Teletalk govt job forms: enter your details, photo and signature once, then fill any application in one click — on your computer, tablet or phone. Data stays in your own Google Drive.",
     url: "tools/easyapply/",
   },
+  {
+    id: "hishab",
+    icon: "📒",
+    name: "Hishab",
+    description: "Track every taka: expenses, income, bank and bKash accounts, loans you gave and took, and investments. Works offline; data lives in your own Google Sheet.",
+    url: "tools/hishab/",
+  },
 ];

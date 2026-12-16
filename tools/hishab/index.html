@@ -1,0 +1,23 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <link rel="icon" type="image/svg+xml" href="./icon.svg" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+    <meta name="theme-color" content="#0f172a" />
+    <meta name="description" content="Track every taka: expenses, income, accounts, loans and investments — in your own Google Sheet." />
+    <title>Hishab · Toolhub</title>
+    <!-- Runtime config shared with the rest of Toolhub; missing in local dev (falls back to .env). -->
+    <script src="../../js/hishab-config.js"></script>
+    <script>
+      try { var t = localStorage.getItem('hishab.theme') || 'system';
+        if (t === 'dark' || (t === 'system' && matchMedia('(prefers-color-scheme: dark)').matches)) document.documentElement.classList.add('dark');
+      } catch (e) {}
+    </script>
+    <script type="module" crossorigin src="./assets/app-phtPcyuq.js"></script>
+    <link rel="stylesheet" crossorigin href="./assets/asset-index-DLEJLCul.css">
+  <link rel="manifest" href="./manifest.webmanifest"></head>
+  <body>
+    <div id="root"></div>
+  </body>
+</html>

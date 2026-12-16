@@ -1,0 +1,167 @@
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { Trash2 } from 'lucide-react';
+import { motion } from 'framer-motion';
+import { Button, Field, Input, Select, Segmented, Sheet, IconBadge, cx } from './ui';
+import { useToast } from './toast';
+import { useFinance } from '@/lib/finance';
+import { upsert, softDelete, restore } from '@/lib/repo';
+import { parseAmount, today, money } from '@/lib/format';
+import type { Transaction, TxType } from '@/lib/schema';
+
+const LAST = 'hishab.lastTx';
+
+export function TransactionForm({ open, onClose, editing, defaultType = 'expense' }: { open: boolean; onClose(): void; editing?: Transaction | null; defaultType?: TxType }) {
+  const { accounts, categories, balances } = useFinance();
+  const toast = useToast();
+  const amountRef = useRef<HTMLInputElement>(null);
+  const active = accounts.filter((a) => !a.archived);
+
+  const [type, setType] = useState<TxType>(defaultType);
+  const [amount, setAmount] = useState('');
+  const [accountId, setAccountId] = useState('');
+  const [toAccountId, setToAccountId] = useState('');
+  const [categoryId, setCategoryId] = useState('');
+  const [date, setDate] = useState(today());
+  const [payee, setPayee] = useState('');
+  const [note, setNote] = useState('');
+  const [err, setErr] = useState('');
+
+  useEffect(() => {
+    if (!open) return;
+    let last: Record<string, string> = {};
+    try { last = JSON.parse(localStorage.getItem(LAST) || '{}'); } catch { /* ignore */ }
+    if (editing) {
+      setType(editing.type); setAmount(String(editing.amount)); setAccountId(editing.accountId);
+      setToAccountId(editing.toAccountId); setCategoryId(editing.categoryId); setDate(editing.date);
+      setPayee(editing.payee); setNote(editing.note);
+    } else {
+      setType(defaultType); setAmount(''); setDate(today()); setPayee(''); setNote('');
+      setAccountId(last.accountId && active.some((a) => a.id === last.accountId) ? last.accountId : active[0]?.id ?? '');
+      setToAccountId('');
+      setCategoryId(last[`cat_${defaultType}`] ?? '');
+    }
+    setErr('');
+    setTimeout(() => amountRef.current?.focus(), 250);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [open, editing]);
+
+  const cats = useMemo(() => categories.filter((c) => c.kind === type && !c.archived), [categories, type]);
+
+  async function save() {
+    const amt = parseAmount(amount);
+    if (!amt || amt <= 0) return setErr('Enter an amount');
+    if (!accountId) return setErr('Choose an account');
+    if (type === 'transfer' && (!toAccountId || toAccountId === accountId)) return setErr('Choose a different destination account');
+    if (type !== 'transfer' && !categoryId) return setErr('Pick a category');
+    await upsert<Transaction>('transactions', {
+      ...(editing ? { id: editing.id } : {}),
+      type, amount: amt, accountId, toAccountId: type === 'transfer' ? toAccountId : '',
+      categoryId: type === 'transfer' ? '' : categoryId, date, payee: payee.trim(), note: note.trim(),
+      tags: editing?.tags ?? '', attachmentUrl: editing?.attachmentUrl ?? '', recurringId: editing?.recurringId ?? '',
+      refType: editing?.refType ?? '', refId: editing?.refId ?? '',
+    });
+    try {
+      const last = JSON.parse(localStorage.getItem(LAST) || '{}');
+      localStorage.setItem(LAST, JSON.stringify({ ...last, accountId, ...(type !== 'transfer' ? { [`cat_${type}`]: categoryId } : {}) }));
+    } catch { /* ignore */ }
+    toast({ message: editing ? 'Transaction updated' : `${type === 'expense' ? 'Expense' : type === 'income' ? 'Income' : 'Transfer'} of ${money(amt)} saved` });
+    onClose();
+  }
+
+  async function remove() {
+    if (!editing) return;
+    await softDelete('transactions', editing.id);
+    toast({ message: 'Transaction deleted', action: { label: 'Undo', run: () => void restore('transactions', editing.id) } });
+    onClose();
+  }
+
+  const tone = type === 'expense' ? 'text-rose-600 dark:text-rose-400' : type === 'income' ? 'text-emerald-600 dark:text-emerald-400' : 'text-sky-600 dark:text-sky-400';
+
+  return (
+    <Sheet
+      open={open}
+      onClose={onClose}
+      title={editing ? 'Edit transaction' : 'New transaction'}
+      footer={
+        <div className="flex gap-2">
+          {editing && <Button variant="danger" onClick={remove} aria-label="Delete"><Trash2 size={16} /></Button>}
+          <Button className="flex-1" size="lg" onClick={save}>{editing ? 'Save changes' : 'Save'}</Button>
+        </div>
+      }
+    >
+      <form onSubmit={(e) => { e.preventDefault(); void save(); }} className="space-y-5">
+        <Segmented<TxType>
+          value={type}
+          onChange={(v) => { setType(v); setCategoryId(''); }}
+          options={[
+            { value: 'expense', label: 'Expense', tone: 'text-rose-600 dark:text-rose-400' },
+            { value: 'income', label: 'Income', tone: 'text-emerald-600 dark:text-emerald-400' },
+            { value: 'transfer', label: 'Transfer', tone: 'text-sky-600 dark:text-sky-400' },
+          ]}
+        />
+
+        <div className="flex items-baseline justify-center gap-2 py-2">
+          <span className={cx('text-3xl font-semibold', tone)}>৳</span>
+          <input
+            ref={amountRef}
+            inputMode="decimal"
+            placeholder="0"
+            value={amount}
+            onChange={(e) => setAmount(e.target.value.replace(/[^\d.,]/g, ''))}
+            className={cx('tabular w-full max-w-[14rem] bg-transparent text-center text-5xl font-semibold tracking-tight outline-none placeholder:text-slate-300 dark:placeholder:text-slate-700', tone)}
+            aria-label="Amount"
+          />
+        </div>
+
+        {type !== 'transfer' && (
+          <div>
+            <span className="mb-2 block text-xs font-medium uppercase tracking-wide text-slate-500 dark:text-slate-400">Category</span>
+            <div className="grid grid-cols-4 gap-2 sm:grid-cols-5">
+              {cats.map((c) => (
+                <motion.button
+                  whileTap={{ scale: 0.94 }}
+                  type="button"
+                  key={c.id}
+                  onClick={() => setCategoryId(c.id)}
+                  className={cx(
+                    'flex flex-col items-center gap-1.5 rounded-2xl p-2 text-center text-[11px] leading-tight transition',
+                    categoryId === c.id ? 'bg-brand-50 ring-2 ring-brand-500 dark:bg-brand-500/10' : 'hover:bg-slate-50 dark:hover:bg-slate-800',
+                  )}
+                >
+                  <IconBadge icon={c.icon} color={c.color} size={36} />
+                  <span className="line-clamp-2 text-slate-600 dark:text-slate-300">{c.name}</span>
+                </motion.button>
+              ))}
+            </div>
+          </div>
+        )}
+
+        <div className={cx('grid gap-3', type === 'transfer' ? 'grid-cols-2' : 'grid-cols-1')}>
+          <Field label={type === 'transfer' ? 'From' : type === 'income' ? 'Into account' : 'Paid from'}>
+            <Select value={accountId} onChange={(e) => setAccountId(e.target.value)}>
+              <option value="" disabled>Select account</option>
+              {active.map((a) => <option key={a.id} value={a.id}>{a.name} · {money(balances.get(a.id) ?? 0)}</option>)}
+            </Select>
+          </Field>
+          {type === 'transfer' && (
+            <Field label="To">
+              <Select value={toAccountId} onChange={(e) => setToAccountId(e.target.value)}>
+                <option value="" disabled>Select account</option>
+                {active.filter((a) => a.id !== accountId).map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}
+              </Select>
+            </Field>
+          )}
+        </div>
+
+        <div className="grid grid-cols-2 gap-3">
+          <Field label="Date"><Input type="date" value={date} onChange={(e) => setDate(e.target.value)} /></Field>
+          <Field label={type === 'income' ? 'From (payer)' : 'Payee'}><Input value={payee} onChange={(e) => setPayee(e.target.value)} placeholder="Optional" /></Field>
+        </div>
+        <Field label="Note"><Input value={note} onChange={(e) => setNote(e.target.value)} placeholder="What was it for?" /></Field>
+
+        {err && <p className="text-sm font-medium text-rose-600">{err}</p>}
+        <button type="submit" className="hidden" />
+      </form>
+    </Sheet>
+  );
+}

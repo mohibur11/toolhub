@@ -62,6 +62,9 @@ Tools are defined in code; the admin panel only shows or hides them:
 ### Built tools (FairShare)
 FairShare (shared-expense splitter) is a React app, so it has a build step. Its source lives in **`fairshare/`**; `npm run build` there writes the static site into `tools/fairshare/`, which is committed so Pages can serve it without CI. It has no server: each group is a Google Sheet in its creator's Drive, read and written from the browser with the user's own Google sign-in. Its two config values (Google client ID and picker API key) live in **`js/fairshare-config.js`**. Setup and workflow: **`fairshare/README.md`**.
 
+### Hishab
+Hishab (personal finance tracker: expenses, accounts, loans, investments) is a React app, so it has a build step. Its source lives in **`hishab/`**; `npm run build:toolhub` there writes the static site into `tools/hishab/`, which is committed. No server: each user's data is a Google Sheet in their own Drive, read and written from the browser with their own Google sign-in. It uses its **own** Google Cloud project; the client ID is in **`js/hishab-config.js`**. Setup and workflow: **`hishab/README.md`**.
+
 ### EasyApply
 EasyApply (Teletalk govt job form filler) is plain HTML/JS in **`tools/easyapply/`**, no build. Users keep their profile, photo and signature in their own Google Drive (hidden app-data folder) and fill any `*.teletalk.com.bd` application with a one-click `javascript:` bookmark that loads `tools/easyapply/fill.js` — on computers, tablets and phones (which browsers work: `tools/easyapply/devices.html`). It uses its **own** Google Cloud project (client ID in **`js/easyapply-config.js`**), separate from FairShare's. Setup, architecture and tests: **`tools/easyapply/README.md`**. Keep the path `tools/easyapply/fill.js` stable — users' bookmarks point at it.
 

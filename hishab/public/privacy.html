@@ -1,0 +1,93 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Privacy Policy · Hishab</title>
+    <link rel="icon" type="image/svg+xml" href="./icon.svg" />
+    <style>
+      :root { --bg:#f8fafc; --card:#fff; --ink:#0f172a; --muted:#475569; --line:#e2e8f0; --accent:#059669; color-scheme: light; }
+      @media (prefers-color-scheme: dark) { :root { --bg:#020617; --card:#0f172a; --ink:#e2e8f0; --muted:#94a3b8; --line:#1e293b; --accent:#34d399; color-scheme: dark; } }
+      * { box-sizing: border-box; }
+      body { margin:0; background:var(--bg); color:var(--ink); font:16px/1.65 system-ui,-apple-system,'Segoe UI',Roboto,sans-serif; }
+      main { max-width:720px; margin:0 auto; padding:32px 16px 64px; }
+      article { background:var(--card); border:1px solid var(--line); border-radius:16px; padding:28px 24px; }
+      h1 { margin:0 0 4px; font-size:1.75rem; } h2 { margin:28px 0 8px; font-size:1.15rem; }
+      p, li { color:var(--muted); } strong { color:var(--ink); } a { color:var(--accent); }
+      .meta { font-size:.875rem; margin-bottom:20px; }
+      header { display:flex; align-items:center; gap:12px; margin-bottom:20px; } header img { width:40px; height:40px; }
+    </style>
+  </head>
+  <body>
+    <main>
+      <header><img src="./icon.svg" alt="" /><strong>Hishab</strong></header>
+      <article>
+        <h1>Privacy Policy</h1>
+        <p class="meta">Last updated: 13 December 2026</p>
+        <p>
+          Hishab is a free personal finance tracker for expenses, income, accounts, loans and investments. It is a personal,
+          non-commercial project published on <a href="../../">Toolhub</a>. This page explains what data Hishab handles and how.
+        </p>
+
+        <h2>How Hishab works</h2>
+        <p>
+          Hishab has no server. The app runs entirely in your browser and talks directly to Google with your own Google sign-in.
+          Nothing you enter is sent to the app's author or to anyone else, and the author has no access to your data.
+        </p>
+
+        <h2>Google permissions it asks for</h2>
+        <ul>
+          <li><strong>Your name, email address and profile photo</strong>, to show who is signed in.</li>
+          <li>
+            <strong>Google Drive, only the files Hishab creates</strong> (<code>drive.file</code>). Hishab uses this to create
+            one Google Sheet, "Hishab — Finance DB", in your Drive and to read and write it. It cannot see, open or change any
+            other file in your Drive.
+          </li>
+        </ul>
+        <p>Hishab cannot read your Gmail, contacts, calendar or any other Google data.</p>
+
+        <h2>Where your data is stored</h2>
+        <ul>
+          <li>
+            <strong>In your own Google Sheet</strong> in your Google Drive: your accounts, categories, transactions, loans and the
+            people they are with (names and any phone numbers you enter), investments and settings. Google stores it under its own
+            privacy policy and terms. The sheet is private to you unless you share it yourself.
+          </li>
+          <li>
+            <strong>On your device</strong>, a copy in your browser's storage (IndexedDB), so the app opens instantly and works offline.
+            Your Google access (which expires after about an hour) and basic profile are kept in the browser's local storage.
+          </li>
+        </ul>
+        <p>In guest mode ("Try it without an account") everything stays on your device only and nothing goes to Google.</p>
+
+        <h2>Limited Use</h2>
+        <p>
+          Hishab's use and transfer of information received from Google APIs adheres to the
+          <a href="https://developers.google.com/terms/api-services-user-data-policy" target="_blank" rel="noopener">Google API Services User Data Policy</a>,
+          including the Limited Use requirements. Google user data is used only to provide Hishab's features to you. It is never
+          sold, never used for advertising and never transferred to anyone.
+        </p>
+
+        <h2>What we don't do</h2>
+        <p>No ads, no tracking or analytics scripts, no selling or sharing of data with third parties.</p>
+
+        <h2>Retention and deletion</h2>
+        <ul>
+          <li><strong>Signing out</strong> removes Hishab's copy of your data, your Google access and your profile from that device. Your Google Sheet stays in your Drive.</li>
+          <li><strong>To delete your data</strong>, delete the "Hishab — Finance DB" sheet from your Google Drive (it goes to Drive's trash, which Google empties after 30 days).</li>
+          <li>You can remove Hishab's access at any time at <a href="https://myaccount.google.com/connections" target="_blank" rel="noopener">myaccount.google.com/connections</a>.</li>
+        </ul>
+
+        <h2>Children</h2>
+        <p>Hishab is not directed at children under 13.</p>
+
+        <h2>Changes</h2>
+        <p>If this policy changes, the updated version will be posted on this page with a new date.</p>
+
+        <h2>Contact</h2>
+        <p>For questions, open an issue at <a href="https://github.com/mohibur11/toolhub/issues" target="_blank" rel="noopener">github.com/mohibur11/toolhub/issues</a>.</p>
+      </article>
+      <p class="meta" style="text-align:center;margin-top:16px"><a href="./">← Back to Hishab</a></p>
+    </main>
+  </body>
+</html>

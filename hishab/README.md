@@ -1,0 +1,298 @@
+# Hishab
+
+A Toolhub tool: a personal finance tracker for Bangladesh. Track every taka (expenses, income, bank /
+cash / bKash / card / BO accounts, money you lent and borrowed) and, in later phases, stocks, dividends,
+Sanchayapatra, Sukuk, bonds, FDR and DPS. See `PLAN.md` for the roadmap.
+
+- **No server.** A React app (Vite + Tailwind) served by Toolhub's GitHub Pages, installable on phones (PWA).
+- **Your data lives in your own Google Sheet**, "Hishab — Finance DB", created in your Drive on first sign-in.
+- **Works offline.** Every change is saved on the device first and synced to the sheet in the background.
+- **Login:** Sign in with Google, or "Try it without an account" (guest mode, this device only).
+
+Live (once published): `https://mohibur11.github.io/toolhub/tools/hishab/`
+
+**Built so far:** sign-in, auto-created sheet, offline + background sync, accounts, expenses / income /
+transfers, dashboard, **loans & lent money** (who owes you, whom you owe, repayments, interest, due dates,
+WhatsApp reminders), dark mode, JSON backup.
+
+---
+
+## Layout inside Toolhub
+
+Hishab follows the same pattern as FairShare:
+
+```
+toolhub/
+  hishab/                    this folder (source)
+    src/                     React app
+    public/privacy.html      privacy policy (Google's consent screen links to it)
+    scripts/serve.mjs        local server for the whole Toolhub site
+  tools/hishab/              committed build output, served at <site>/tools/hishab/
+  js/hishab-config.js        runtime config: Google client ID (no rebuild needed to change it)
+  js/tools.js                homepage entry
+```
+
+---
+
+## Part A: Move Hishab into Toolhub (one time)
+
+Today the source is in `D:\Personal Work\Claude Code\Hishab`. Toolhub is the git repo at
+`D:\Personal Work\Claude Code\ToolsHub\toolhub`.
+
+**A1. Copy the source folder** (everything except `node_modules` and `dist`). In PowerShell:
+
+```powershell
+robocopy "D:\Personal Work\Claude Code\Hishab" "D:\Personal Work\Claude Code\ToolsHub\toolhub\hishab" /E /XD node_modules dist dev-dist
+```
+
+**A2. Create `toolhub/js/hishab-config.js`** with this content (you'll paste the real client ID in Part B, step 5):
+
+```js
+// ── Hishab runtime config (see hishab/README.md, "Part B: Google Cloud setup") ──
+// Safe to publish: the client ID only names Hishab's Google sign-in app. It belongs to Hishab's own
+// Google Cloud project, so users see Hishab (not FairShare) on Google's sign-in screen.
+// Edit and push — no rebuild needed.
+window.HISHAB_CONFIG = {
+  // Google Cloud Console (project "Hishab") → Google Auth Platform → Clients → OAuth 2.0 Client ID (Web)
+  googleClientId: "PASTE_YOUR_CLIENT_ID_HERE",
+};
+```
+
+**A3. Add Hishab to the homepage.** In `toolhub/js/tools.js`, add this entry to the `TOOLS` array
+(the `id` is permanent, because the admin panel's show/hide setting remembers tools by `id`):
+
+```js
+  {
+    id: "hishab",
+    icon: "📒",
+    name: "Hishab",
+    description: "Track every taka: expenses, income, bank and bKash accounts, loans you gave and took, and investments. Works offline; data lives in your own Google Sheet.",
+    url: "tools/hishab/",
+  },
+```
+
+No Firestore or rules change is needed. Hishab shows up in the admin panel's show/hide list automatically.
+
+**A4. (Optional) Mention it in Toolhub's README**, under "Built tools", like FairShare:
+
+> **Hishab** (personal finance tracker) is a React app. Its source is in **`hishab/`**; `npm run build:toolhub`
+> there writes the static site into `tools/hishab/`, which is committed. No server: each user's data is a Google
+> Sheet in their own Drive. Its Google client ID lives in **`js/hishab-config.js`**. Setup: **`hishab/README.md`**.
+
+---
+
+## Part B: Google Cloud setup (one time, about 15 minutes, free)
+
+Hishab gets **its own** Google Cloud project, like EasyApply, rather than reusing FairShare's. Two reasons:
+- The consent screen then belongs to Hishab, not FairShare.
+- With the `drive.file` permission, Google lets every app in the same project see the files any of them created.
+  A separate project keeps your finance sheet invisible to FairShare.
+
+Use the Google account you want to own the project (your normal Gmail is fine). Users' data never goes to this account.
+
+### B1. Create the project
+
+1. Open <https://console.cloud.google.com/>.
+2. At the top left, click the **project picker** (it shows the current project's name, for example "FairShare") →
+   **New project**.
+3. Project name: **Hishab**. Organization / Location: leave as "No organization". Click **Create**.
+4. Wait for the notification bell to say it's done, then make sure the project picker now shows **Hishab**.
+   Everything below must be done inside this project.
+
+### B2. Turn on the two Google APIs Hishab uses
+
+1. Left menu (☰) → **APIs & Services → Library**.
+2. Search **Google Sheets API** → open it → **Enable**.
+3. Go back to the Library, search **Google Drive API** → open it → **Enable**.
+
+Hishab doesn't use the Google Picker API, so you don't need it here (FairShare does).
+
+### B3. Set up the sign-in (consent) screen: in detail
+
+This is the screen Google shows when someone clicks "Continue with Google". Google now calls this area the
+**Google Auth Platform**. It has five pages in its left menu: **Overview, Branding, Audience, Clients, Data Access**.
+
+**B3.1 Start the wizard**
+
+1. Left menu (☰) → **APIs & Services → OAuth consent screen**. (Or go straight to
+   <https://console.cloud.google.com/auth/overview>.) This opens the Google Auth Platform.
+2. It says **"Google Auth Platform not configured yet"**. Click **Get started**.
+3. The wizard has four short steps:
+   1. **App information**
+      - App name: **Hishab**
+      - User support email: pick your Gmail from the list
+      - Click **Next**
+   2. **Audience**: choose **External** (Internal only appears for Google Workspace organisations and would
+      block normal Gmail users). Click **Next**.
+   3. **Contact information**: type your email (Google sends notices about the project here). Click **Next**.
+   4. **Finish**: tick **"I agree to the Google API Services: User Data Policy"** → **Continue** → **Create**.
+
+You land on the Overview page. The rest is filled in on the other pages of the left menu.
+
+**B3.2 Branding page** (left menu → **Branding**)
+
+Fill in only these fields, then click **Save** at the bottom:
+
+| Field | What to enter |
+|---|---|
+| App name | `Hishab` (already filled) |
+| User support email | your Gmail (already filled) |
+| App logo | **Leave empty.** Uploading a logo makes Google require a brand review before the screen works for everyone. |
+| Application home page | `https://mohibur11.github.io/toolhub/tools/hishab/` |
+| Application privacy policy link | `https://mohibur11.github.io/toolhub/tools/hishab/privacy.html` |
+| Application terms of service link | leave empty |
+| Authorized domains | click **+ Add domain** → `mohibur11.github.io` |
+| Developer contact information | your email (already filled) |
+
+The privacy policy page ships with Hishab (`public/privacy.html`), so after Part C it's live at that address.
+
+**B3.3 Data Access page: the permissions Hishab asks for** (left menu → **Data Access**)
+
+1. Click **Add or remove scopes**. A panel opens on the right with a long table.
+2. Tick these four rows (use the **Filter** box to find each one quickly):
+
+   | Scope | Shown as | Why Hishab needs it |
+   |---|---|---|
+   | `openid` | Associate you with your personal info on Google | sign-in |
+   | `.../auth/userinfo.email` | See your primary Google Account email address | show who is signed in |
+   | `.../auth/userinfo.profile` | See your personal info, including any personal info you've made publicly available | name and photo |
+   | `.../auth/drive.file` | See, edit, create, and delete only the specific Google Drive files you use with this app | create and update the Hishab sheet |
+
+   `drive.file` is not in the table by default once you filter "drive". If you don't see it, scroll to the
+   bottom of the panel → **Manually add scopes** → paste `https://www.googleapis.com/auth/drive.file` →
+   **Add to table**, then tick it.
+3. Click **Update** at the bottom of the panel.
+4. Check that all four now appear under **"Your non-sensitive scopes"**. If anything lands under "sensitive"
+   or "restricted", you ticked a wrong row (for example the full `.../auth/drive`). Remove it, because those need a
+   paid security review.
+5. Click **Save**.
+
+**B3.4 Audience page: who may sign in** (left menu → **Audience**)
+
+The app starts in **Testing** mode. You have two choices:
+
+- **Recommended: Publish it.** Under "Publishing status", click **Publish app** → **Confirm**. The status becomes
+  **In production**. Because Hishab only uses non-sensitive scopes, Google doesn't review anything, and any Gmail user can sign in right away.
+- **Or keep it private while testing.** Leave it in Testing and, under **Test users**, click **+ Add users** and add
+  your own Gmail (up to 100 people). Anyone not on the list sees "Access blocked: Hishab has not completed the
+  Google verification process".
+
+**B3.5 What users will see** (so nothing surprises you)
+
+- Google shows **"Sign in to continue to mohibur11.github.io"** instead of "Hishab" until the app's branding
+  is verified. That's normal for unverified apps and harmless. FairShare and EasyApply look the same.
+- The permission screen lists "see, edit, create and delete only the specific Google Drive files you use with this
+  app". That's `drive.file`: Hishab can't see any other file in the user's Drive.
+- **Optional, free: show the name "Hishab".** Go to **Branding → Verify branding** (or the **Verification Center** page).
+  Google checks that the home page links the privacy policy (the login screen does) and that you own the domain. For a
+  `github.io` address, that check uses Google Search Console. It takes a few days. Skipping it changes nothing
+  functionally.
+
+### B4. Create the web sign-in client
+
+1. Left menu → **Clients** → **+ Create client**.
+2. Application type: **Web application**. Name: `Hishab web`.
+3. **Authorized JavaScript origins** → **+ Add URI**, add both (no path, no trailing slash):
+   - `https://mohibur11.github.io`
+   - `http://localhost:5173`
+4. **Authorized redirect URIs**: leave empty. Hishab signs in with Google's popup, which needs no redirect address.
+5. Click **Create**. A dialog shows the **Client ID**, ending in `.apps.googleusercontent.com`. Copy it.
+   (There's also a client secret. Hishab doesn't use it: never put it in the code.)
+
+New clients can take **5 minutes to a few hours** to start working. If sign-in says `invalid_client` or
+`origin_mismatch` right after creating it, wait and try again.
+
+### B5. Paste the client ID
+
+- **For the live site:** in `toolhub/js/hishab-config.js`, replace `PASTE_YOUR_CLIENT_ID_HERE` with the client ID.
+- **For local development** (`npm run dev`): in `toolhub/hishab/`, copy `.env.example` to `.env`
+  (PowerShell: `Copy-Item .env.example .env`) and set `VITE_GOOGLE_CLIENT_ID=` to the same client ID.
+
+The client ID is safe to publish: it only names the sign-in app. `.env` is git-ignored anyway.
+
+---
+
+## Part C: Build, test locally, publish
+
+From `toolhub/hishab/`:
+
+```bash
+npm install
+npm run build:toolhub    # writes the site to ../tools/hishab/
+npm run serve            # whole Toolhub at http://localhost:5173 → open /tools/hishab/
+```
+
+On `http://localhost:5173/tools/hishab/`:
+1. Click **Continue with Google**, choose your account and allow access.
+2. Wait for the steps "Creating your Hishab sheet…" → "Syncing your data…".
+3. Open **Settings → Open my Hishab sheet**: it opens "Hishab — Finance DB" with tabs Meta, Accounts,
+   Categories, Transactions, Loans and more.
+4. Add an expense in the app. Within a few seconds it appears as a new row in the Transactions tab.
+
+Then commit the source, the build, the config and the homepage entry together, and push:
+
+```bash
+cd ..        # toolhub/
+git add hishab tools/hishab js/hishab-config.js js/tools.js
+git commit -m "Hishab: personal finance tracker"
+git push
+```
+
+GitHub Pages updates in about a minute: `https://mohibur11.github.io/toolhub/tools/hishab/`.
+On a phone, open it in Chrome → menu → **Install app / Add to Home screen**.
+
+Toolhub is served straight from the `main` branch with no CI, so **after any source change, run
+`npm run build:toolhub` and commit `tools/hishab/` together with the source.**
+
+## Changing the app
+
+```bash
+npm run dev              # http://localhost:5173 with hot reload (uses .env for the client ID)
+npm run build:toolhub    # rebuild ../tools/hishab/
+npm run serve            # test the built app inside Toolhub
+npm run build            # standalone build into dist/ (any static host)
+```
+
+## Troubleshooting sign-in
+
+| What you see | Cause and fix |
+|---|---|
+| "Google sign-in isn't set up yet" on the login page | `js/hishab-config.js` still has `PASTE_…`, or `.env` is missing in dev. |
+| `Error 400: origin_mismatch` / `redirect_uri_mismatch` | The address bar's origin isn't in **B4** step 3. Add it exactly (`https://mohibur11.github.io`, no path). Wait a few minutes. |
+| `Error 401: invalid_client` | Wrong client ID pasted, or the client is brand new: wait up to a few hours. |
+| "Access blocked: Hishab has not completed the Google verification process" | App is in **Testing** and this Gmail isn't a test user. Add it in **B3.4**, or click **Publish app**. |
+| "Google hasn't verified this app" warning | A sensitive scope slipped in. Recheck **B3.3**: only the four non-sensitive scopes. |
+| Sign-in window flashes and closes, nothing happens | The browser blocked the popup. Allow popups for the site and try again. |
+| Sync chip says "Retrying…" and Settings shows "Google Sheets API has not been used in project…" | **B2** wasn't done in the Hishab project. Enable both APIs and wait a minute. |
+| Sync chip says "Tap to reconnect" | Google access lasts about an hour. Tap once and it renews (usually without asking anything). |
+
+## How sync works
+
+- Every change is written to IndexedDB on the device first, so the screen updates instantly and works offline.
+- Changed rows are marked "dirty" and pushed to the sheet in the background: after edits, on reconnect,
+  when you come back to the tab, and every 60 seconds.
+- Each sync also reads the sheet, so edits from another device, or made directly in the sheet, show up.
+- Conflicts: per row, the newer `updatedAt` wins. Deletes are soft (`deleted = TRUE`), so undo works.
+- When the app gets new columns or tabs, they're added to existing sheets automatically.
+- Loans: every money movement is a transaction (`loan_out` / `loan_in`) linked to the loan, so account balances
+  stay right. Outstanding loans count in net worth (owed to you +, you owe −).
+
+## Project layout
+
+```
+src/
+  lib/schema.ts     sheet tabs & columns (single source of truth)
+  lib/sheets.ts     Google Sheets / Drive calls: find, create, migrate, read, write
+  lib/sync.ts       local-first sync engine + status
+  lib/db.ts         IndexedDB (Dexie), one database per Google account
+  lib/repo.ts       upsert / soft delete / live queries
+  lib/google.ts     Google sign-in (token popup)
+  lib/config.ts     client ID from js/hishab-config.js or .env
+  lib/finance.ts    balances, net worth, month totals, loan summaries
+  lib/loans.ts      lend / borrow / repay logic, reminders
+  state/            auth + preferences
+  components/       UI kit, layout, forms
+  pages/            Dashboard, Activity, Accounts, Loans, Settings, …
+public/privacy.html privacy policy
+scripts/serve.mjs   local server for the whole Toolhub site
+```
