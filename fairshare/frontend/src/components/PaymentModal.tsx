@@ -5,6 +5,7 @@ import { useGroupWrite } from '../api/hooks';
 import { todayIso } from '../lib/date';
 import { newId } from '../lib/id';
 import { useToast } from './Toast';
+import { PlusButton, SumHint } from './SumHint';
 import { Modal } from './ui';
 
 /** Record a cash/bank/bKash payment between two members (optionally prefilled from the settle plan). */
@@ -85,7 +86,11 @@ export default function PaymentModal({
           <label className="label" htmlFor="p-amt">
             Amount ({currencyInfo(cur).symbol})
           </label>
-          <input id="p-amt" className="input text-lg font-semibold" inputMode="decimal" value={amount} onChange={(e) => setAmount(e.target.value)} placeholder="0.00" required />
+          <div className="relative">
+            <input id="p-amt" className="input pr-12 text-lg font-semibold" inputMode="decimal" value={amount} onChange={(e) => setAmount(e.target.value)} placeholder="0.00" required />
+            <PlusButton value={amount} onChange={setAmount} inputId="p-amt" />
+          </div>
+          <SumHint value={amount} currency={cur} />
         </div>
         <div className="grid grid-cols-2 gap-3">
           <div>

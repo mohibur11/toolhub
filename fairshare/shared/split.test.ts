@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { computeShares, describeSplit, largestRemainder, SplitError, validatePayers } from './split';
-import { formatMoney, minorToInput, toMinor } from './money';
+import { formatMoney, isSumInput, minorToInput, toMinor } from './money';
 
 const sum = (xs: number[]) => xs.reduce((a, b) => a + b, 0);
 
@@ -167,5 +167,26 @@ describe('money', () => {
     expect(formatMoney(-500, 'USD')).toBe('-$5.00');
     expect(formatMoney(-500, 'USD', { abs: true })).toBe('$5.00');
     expect(minorToInput(125050, 'BDT')).toBe('1250.50');
+  });
+});
+
+describe('typed sums', () => {
+  it('adds amounts separated by spaces or +, subtracts with -', () => {
+    expect(toMinor('120 45 300', 'BDT')).toBe(46500);
+    expect(toMinor('120+45-20', 'BDT')).toBe(14500);
+    expect(toMinor('100  -  30  + 5', 'BDT')).toBe(7500);
+    expect(toMinor('0.1 0.2', 'USD')).toBe(30);
+    expect(toMinor('1,250.5 49.5', 'BDT')).toBe(130000);
+  });
+  it('accepts Bengali digits, the unicode minus and a trailing plus while typing', () => {
+    expect(toMinor('১২০ ৮০', 'BDT')).toBe(20000);
+    expect(toMinor('500 \u2212200', 'BDT')).toBe(30000);
+    expect(toMinor('120 +', 'BDT')).toBe(12000);
+  });
+  it('still rejects anything that is not numbers', () => {
+    expect(toMinor('12a', 'BDT')).toBeNaN();
+    expect(toMinor('', 'BDT')).toBeNaN();
+    expect(isSumInput('120 45')).toBe(true);
+    expect(isSumInput('120')).toBe(false);
   });
 });

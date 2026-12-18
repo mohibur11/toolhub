@@ -7,6 +7,7 @@ import type { Expense, ExpenseInput, GroupDetail, Member, Payer, Share, SplitInp
 import { useGroup, useGroupWrite } from '../api/hooks';
 import { useMe } from '../auth/AuthContext';
 import { useToast } from '../components/Toast';
+import { PlusButton, SumHint } from '../components/SumHint';
 import { AppBar, Avatar, ErrorState, ListSkeleton, Page } from '../components/ui';
 import { todayIso } from '../lib/date';
 import { newId } from '../lib/id';
@@ -252,7 +253,8 @@ function ExpenseForm({ d, existing }: { d: GroupDetail; existing?: Expense }) {
           <div className="relative flex-1">
             <span className="absolute left-3.5 top-1/2 -translate-y-1/2 text-lg font-semibold text-slate-400">{symbol}</span>
             <input
-              className="input h-14 pl-10 text-2xl font-bold"
+              id="expense-amount"
+              className="input h-14 pl-10 pr-12 text-2xl font-bold"
               style={{ paddingLeft: `${1.25 + symbol.length * 0.7}rem` }}
               inputMode="decimal"
               placeholder="0.00"
@@ -260,6 +262,7 @@ function ExpenseForm({ d, existing }: { d: GroupDetail; existing?: Expense }) {
               onChange={(e) => setAmount(e.target.value)}
               required
             />
+            <PlusButton value={amount} onChange={setAmount} inputId="expense-amount" />
           </div>
           <input
             type="date"
@@ -270,6 +273,7 @@ function ExpenseForm({ d, existing }: { d: GroupDetail; existing?: Expense }) {
             aria-label="Date"
           />
         </div>
+        <SumHint value={amount} currency={cur} />
       </div>
 
       {/* Paid by */}

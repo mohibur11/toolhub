@@ -30,8 +30,8 @@ export function currencyInfo(code: string): CurrencyInfo {
   return CURRENCIES.find((c) => c.code === code) ?? { code, symbol: code, decimals: 2, name: code };
 }
 
-/** Parse a user-typed amount ("1,250.5") into minor units. Returns NaN when invalid. */
-export function toMinor(input: string | number, currency: string): number {
+/** One plain number ("1,250.5") into minor units. Returns NaN when invalid. */
+function singleToMinor(input: string | number, currency: string): number {
   const { decimals } = currencyInfo(currency);
   const str = String(input).replace(/[,\s]/g, '').trim();
   if (!/^-?\d*(\.\d*)?$/.test(str) || str === '' || str === '.' || str === '-') return NaN;
@@ -42,6 +42,53 @@ export function toMinor(input: string | number, currency: string): number {
   // round half up on the first dropped digit
   if (Number(frac[decimals]) >= 5) minor += 1;
   return negative ? -minor : minor;
+}
+
+/**
+ * Splits a typed amount into its parts, so people can add up a bill while typing:
+ * "120 45 300" or "120+45-20" (a space means plus). Bengali digits and the Unicode minus are accepted.
+ * Returns null when the text is not a list of numbers. A trailing "+" (still typing) is ignored.
+ */
+export function amountParts(input: string): string[] | null {
+  const s = String(input ?? '')
+    .replace(/[\u09E6-\u09EF]/g, (d) => String(d.charCodeAt(0) - 0x09e6))
+    .replace(/,/g, '')
+    .replace(/[\u2212\u2013]/g, '-')
+    .trim();
+  if (!s) return null;
+  const re = /\s*([+-]?)\s*(\d+(?:\.\d*)?|\.\d+)\s*/y;
+  const parts: string[] = [];
+  let pos = 0;
+  while (pos < s.length) {
+    re.lastIndex = pos;
+    const m = re.exec(s);
+    if (!m) {
+      if (parts.length && /^\s*[+-]\s*$/.test(s.slice(pos))) break;
+      return null;
+    }
+    parts.push((m[1] === '-' ? '-' : '') + m[2]);
+    pos = re.lastIndex;
+  }
+  return parts.length ? parts : null;
+}
+
+/** True when the text adds up several amounts (show the running total under the field). */
+export function isSumInput(input: string): boolean {
+  return (amountParts(input)?.length ?? 0) > 1;
+}
+
+/** Parse a user-typed amount ("1,250.5", or a sum like "120 45 300") into minor units. Returns NaN when invalid. */
+export function toMinor(input: string | number, currency: string): number {
+  if (typeof input === 'number') return singleToMinor(input, currency);
+  const parts = amountParts(input);
+  if (!parts) return NaN;
+  let total = 0;
+  for (const p of parts) {
+    const m = singleToMinor(p, currency);
+    if (Number.isNaN(m)) return NaN;
+    total += m;
+  }
+  return total;
 }
 
 /** Minor units -> plain decimal string without symbol ("1250.50"). Useful for form inputs. */
