@@ -56,7 +56,40 @@ export function timeAgo(ts: number | null) {
   return new Date(ts).toLocaleDateString('en-GB');
 }
 
-export function parseAmount(s: string): number {
-  const n = Number(String(s).replace(/[,\s৳]/g, ''));
-  return Number.isFinite(n) ? n : NaN;
+/**
+ * Amount typed by the user, also as a running sum: "120 45 300" or "120+45-20" (space = plus).
+ * Accepts ৳, thousand commas, the Unicode minus and Bengali digits. Sums in paisa so 0.1 + 0.2 = 0.30.
+ */
+export function evalAmount(input: string): { value: number; terms: number; ok: boolean } {
+  const s = String(input ?? '')
+    .replace(/[০-৯]/g, (d) => String(d.charCodeAt(0) - 0x09e6))
+    .replace(/[,৳\s]*৳/g, ' ')
+    .replace(/,/g, '')
+    .replace(/[−–]/g, '-')
+    .trim();
+  if (!s) return { value: NaN, terms: 0, ok: false };
+  const re = /\s*([+-]?)\s*(\d+(?:\.\d*)?|\.\d+)\s*/y;
+  let pos = 0, paisa = 0, terms = 0;
+  while (pos < s.length) {
+    re.lastIndex = pos;
+    const m = re.exec(s);
+    if (!m) {
+      // a trailing operator while still typing ("120 +") is fine
+      if (/^\s*[+-]\s*$/.test(s.slice(pos)) && terms) break;
+      return { value: NaN, terms, ok: false };
+    }
+    const v = Math.round(Number(m[2]) * 100);
+    paisa += m[1] === '-' ? -v : v;
+    terms++;
+    pos = re.lastIndex;
+  }
+  return { value: paisa / 100, terms, ok: terms > 0 };
 }
+
+export function parseAmount(s: string): number {
+  const r = evalAmount(s);
+  return r.ok ? r.value : NaN;
+}
+
+/** True when the text is a sum of several amounts (show the running total). */
+export const isSum = (s: string) => /\d\s*([+\-\s])\s*[\d.]/.test(String(s).trim()) && evalAmount(s).terms > 1;

@@ -1,3 +1,4 @@
+import { AmountInput } from './AmountInput';
 import { useEffect, useState } from 'react';
 import { Archive, ArchiveRestore, Trash2 } from 'lucide-react';
 import { Button, Field, Input, Select, Sheet, IconBadge, cx } from './ui';
@@ -112,7 +113,7 @@ export function AccountForm({ open, onClose, editing, hasTransactions }: { open:
         </div>
 
         <Field label="Opening balance" hint={kind === 'card' || kind === 'loan' ? 'Use a negative number for money you owe' : 'Balance on the day you start tracking'}>
-          <Input inputMode="decimal" value={opening} onChange={(e) => setOpening(e.target.value)} placeholder="0" />
+          <AmountInput value={opening} onChange={(v) => setOpening(v)} placeholder="0" />
         </Field>
 
         <div>

@@ -2,6 +2,7 @@ import Dexie, { type Table } from 'dexie';
 import { TABLES, TABLE_NAMES, type TableName, type BaseRow } from './schema';
 
 let current: Dexie | null = null;
+const DB_VERSION = 2;
 
 export function dbName(userId: string) {
   return `hishab_${userId}`;
@@ -16,7 +17,8 @@ export function openDb(userId: string): Dexie {
     const extra = (TABLES[t] as { indexes?: string[] }).indexes ?? [];
     stores[t] = ['id', '_dirty', 'updatedAt', ...extra].join(', ');
   }
-  db.version(1).stores(stores);
+  // bump when a table is added (v2: emis)
+  db.version(DB_VERSION).stores(stores);
   current = db;
   return db;
 }

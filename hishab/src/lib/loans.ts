@@ -1,7 +1,7 @@
-import { table } from './db';
+import { categoryId } from './categories';
 import { upsert, softDelete, restore } from './repo';
 import { money, dayLabel } from './format';
-import type { Category, Loan, Transaction, TxType } from './schema';
+import type { Loan, Transaction, TxType } from './schema';
 
 const base = { categoryId: '', toAccountId: '', tags: '', attachmentUrl: '', recurringId: '', refType: 'loan' };
 
@@ -23,12 +23,7 @@ export async function createLoan(data: Omit<Loan, 'id' | 'createdAt' | 'updatedA
 }
 
 async function interestCategory(kind: 'expense' | 'income') {
-  const name = kind === 'expense' ? 'Loan Interest' : 'Profit & Interest';
-  const all = await table<Category>('categories').toArray();
-  const found = all.find((c) => !c.deleted && c.kind === kind && c.name === name);
-  if (found) return found.id;
-  const c = await upsert<Category>('categories', { name, kind, icon: 'Percent', color: kind === 'expense' ? '#dc2626' : '#8b5cf6', parentId: '', archived: false, sort: 99 });
-  return c.id;
+  return kind === 'expense' ? categoryId('Loan Interest', 'expense', 'Percent', '#dc2626') : categoryId('Profit & Interest', 'income', 'Percent', '#8b5cf6');
 }
 
 export async function addLoanEntry(l: Loan, e: { event: 'give' | 'repay'; amount: number; interest?: number; date: string; accountId: string; note?: string }) {

@@ -11,9 +11,20 @@ Sanchayapatra, Sukuk, bonds, FDR and DPS. See `PLAN.md` for the roadmap.
 
 Live (once published): `https://mohibur11.github.io/toolhub/tools/hishab/`
 
-**Built so far:** sign-in, auto-created sheet, offline + background sync, accounts, expenses / income /
-transfers, dashboard, **loans & lent money** (who owes you, whom you owe, repayments, interest, due dates,
-WhatsApp reminders), dark mode, JSON backup.
+**Built so far:**
+- **Amounts add up as you type:** `120 45 300` (space or + adds, - subtracts) shows = ৳465 live and saves ৳465;
+  a + button helps on phone keypads without a space key
+- Sign-in, auto-created sheet, offline use with background sync, dark mode, JSON backup, CSV export
+- Accounts, expenses / income / transfers, dashboard
+- **Loans & lent money:** who owes you, whom you owe, repayments, interest, due dates, WhatsApp reminders
+- **Shares (DSE/CSE):** buy / sell / IPO / right, average cost with commission, realised and unrealised profit and loss,
+  price updates, cash and stock (bonus) dividends with tax at source, sector split
+- **Sanchayapatra, Sukuk, bonds, FDR, DPS:** profit schedule, "mark received" (posts the income), maturity and encashment,
+  next-90-days view
+- **Reports:** net worth over time, money in vs out, spending by category, passive income, each with a table view
+- **EMI on credit cards:** your own and ones relatives use; monthly schedule, what's billed this month, early settlement;
+  for relatives: flexible payments (for one EMI or spread oldest-first), due-so-far vs paid, behind/ahead, "who paid when", WhatsApp reminder
+- **Budgets** per category per month, and **repeating entries** (salary, rent, bills, DPS) that post on their own
 
 ---
 
@@ -276,6 +287,15 @@ npm run build            # standalone build into dist/ (any static host)
 - When the app gets new columns or tabs, they're added to existing sheets automatically.
 - Loans: every money movement is a transaction (`loan_out` / `loan_in`) linked to the loan, so account balances
   stay right. Outstanding loans count in net worth (owed to you +, you owe −).
+- Shares: account balances include each trade's cash (price × shares ± commission and fees). Cash dividends and savings
+  profit are income transactions linked to their source, so they show in Activity and reports.
+- Savings instruments take their amount out of the chosen account on the start date (DPS: each installment), and
+  put the principal back when marked matured or encashed.
+- EMI: the purchase goes on the card for the full amount owed to the bank (installments + fee). My own EMI is an expense;
+  one for a relative is money they owe me (it counts in net worth until they pay). Their payments are `loan_in`
+  transactions linked to the EMI or to the person.
+- Repeating entries use a fixed id per date (`rec-<id>-<date>`), so two devices posting the same bill never duplicate it.
+- Net worth = account balances + money owed to you − money you owe + shares at your latest prices + savings instruments.
 
 ## Project layout
 
@@ -290,9 +310,15 @@ src/
   lib/config.ts     client ID from js/hishab-config.js or .env
   lib/finance.ts    balances, net worth, month totals, loan summaries
   lib/loans.ts      lend / borrow / repay logic, reminders
+  lib/invest.ts     holdings, average cost, P/L from trades & dividends
+  lib/fixed.ts      Sanchayapatra / bond / FDR / DPS kinds and payout schedules
+  lib/investActions.ts  saving trades, prices, dividends, payouts
+  lib/emi.ts        EMI schedule, installments, who-paid-what allocation
+  lib/recurring.ts  repeating entries engine (catches up after time offline)
   state/            auth + preferences
   components/       UI kit, layout, forms
-  pages/            Dashboard, Activity, Accounts, Loans, Settings, …
+  components/charts.tsx  small SVG charts (area, bars, horizontal bars, table view)
+  pages/            Dashboard, Activity, Accounts, Investments, Loans, Reports, Budgets, Repeating, Settings
 public/privacy.html privacy policy
 scripts/serve.mjs   local server for the whole Toolhub site
 ```

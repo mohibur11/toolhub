@@ -10,8 +10,9 @@ export function TxRow({ t, account, toAccount, category, loan, onClick, showDate
   const isTransfer = t.type === 'transfer';
   const isLoan = t.type === 'loan_in' || t.type === 'loan_out';
   const inflow = t.type === 'income' || t.type === 'loan_in';
-  const title = isLoan || (t.refType === 'loan' && !category) ? txLoanLabel(t, loan) : isTransfer ? `${account?.name ?? '?'} → ${toAccount?.name ?? '?'}` : category?.name ?? 'Uncategorised';
-  const sub = [showDate ? dayLabel(t.date) : '', isLoan ? '' : t.payee, isLoan && t.note === title ? '' : t.note].filter(Boolean).join(' · ') || (isTransfer ? 'Transfer' : isLoan ? 'Loan' : '');
+  const isEmi = t.refType === 'emi' || t.refType === 'emi_party';
+  const title = isEmi ? (t.type === 'loan_in' ? `EMI payment · ${t.payee}` : t.type === 'loan_out' ? `EMI for ${t.payee}` : category?.name ?? 'EMI') : isLoan || (t.refType === 'loan' && !category) ? txLoanLabel(t, loan) : isTransfer ? `${account?.name ?? '?'} → ${toAccount?.name ?? '?'}` : category?.name ?? 'Uncategorised';
+  const sub = [showDate ? dayLabel(t.date) : '', isLoan ? '' : t.payee, isLoan && t.note === title ? '' : isEmi && t.type === 'loan_in' ? '' : t.note].filter(Boolean).join(' · ') || (isTransfer ? 'Transfer' : isEmi ? 'EMI' : isLoan ? 'Loan' : '');
   return (
     <motion.button layout whileTap={{ scale: 0.99 }} onClick={onClick}
       className="flex w-full items-center gap-3 rounded-xl px-2 py-2.5 text-left transition hover:bg-slate-50 dark:hover:bg-slate-800/60">

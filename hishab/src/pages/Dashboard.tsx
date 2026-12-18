@@ -10,6 +10,10 @@ import { useQuickAdd } from '@/components/Layout';
 import { Card, IconBadge, Skeleton, EmptyState, Button } from '@/components/ui';
 import { TxRow } from '@/components/TxRow';
 import { isOverdue } from '@/lib/loans';
+import { emiSchedule } from '@/lib/emi';
+import { useRows } from '@/lib/repo';
+import { dueManual, postNow } from '@/lib/recurring';
+import type { Budget, Recurring } from '@/lib/schema';
 
 const greet = () => { const h = new Date().getHours(); return h < 12 ? 'Good morning' : h < 17 ? 'Good afternoon' : 'Good evening'; };
 
@@ -21,6 +25,13 @@ export default function Dashboard() {
   const month = monthKey(today());
   const m = useMemo(() => monthTotals(f.transactions, month), [f.transactions, month]);
   const topCats = useMemo(() => [...m.byCat.entries()].sort((a, b) => b[1] - a[1]).slice(0, 5), [m]);
+  const recurring = useRows<Recurring>('recurring');
+  const due = dueManual(recurring ?? []);
+  const budgets = useRows<Budget>('budgets');
+  const budgetRows = (budgets ?? []).filter((b) => b.month === month && b.limit > 0).map((b) => ({ ...b, spent: m.byCat.get(b.categoryId) ?? 0 })).sort((a, b) => b.spent / b.limit - a.spent / a.limit);
+  const emiRunning = f.emis.filter((e) => e.status === 'active' && (f.emiByEmi.get(e.id)?.billedCount ?? 0) < e.tenure);
+  const emiThisMonth = emiRunning.reduce((s, e) => s + emiSchedule(e, '9999-12-31').filter((x) => x.date.startsWith(month)).reduce((a, x) => a + x.amount, 0), 0);
+  const emiBehind = [...f.emiParties.values()].filter((p) => p.behind > 0.5);
   const overdueCount = f.loans.filter((l) => isOverdue(l, f.loanSum.get(l.id)?.outstanding ?? 0, today())).length;
   const savingsRate = m.income > 0 ? Math.round((m.net / m.income) * 100) : null;
 
@@ -40,7 +51,7 @@ export default function Dashboard() {
         <p className="text-sm text-emerald-50/80">Net worth</p>
         <p className="tabular mt-1 text-4xl font-semibold tracking-tight">{money(f.netWorth, { hide, decimals: false })}</p>
         <p className="mt-1 text-sm text-emerald-50/80">
-          {f.accounts.filter((a) => !a.archived).length} accounts{f.receivable || f.payable ? ` · loans ${money(f.receivable - f.payable, { hide, sign: true, decimals: false })}` : ''}
+          {f.accounts.filter((a) => !a.archived).length} accounts{f.investments ? ` · invested ${moneyCompact(f.investments, hide)}` : ''}{f.receivable || f.payable ? ` · loans ${money(f.receivable - f.payable, { hide, sign: true, decimals: false })}` : ''}
         </p>
         <div className="mt-5 flex gap-2">
           <button onClick={() => openTx(null, 'expense')} className="rounded-xl bg-white/15 px-3.5 py-2 text-sm font-medium backdrop-blur transition hover:bg-white/25">− Expense</button>
@@ -58,6 +69,18 @@ export default function Dashboard() {
           <Stat className="col-span-2 sm:col-span-1" label="Saved" value={moneyCompact(m.net, hide)} icon={<PiggyBank size={16} />} tone="sky" extra={savingsRate !== null ? `${savingsRate}% of income` : undefined} />
         </div>
       </div>
+
+      {due.length > 0 && (
+        <Card className="ring-amber-300 dark:ring-amber-700/60">
+          <div className="mb-1 flex items-center justify-between"><h2 className="font-semibold">Waiting for you</h2><Link to="/recurring" className="text-sm text-brand-600 dark:text-brand-400">Repeating</Link></div>
+          {due.slice(0, 4).map((r) => (
+            <div key={r.id} className="flex items-center gap-3 py-1.5">
+              <span className="flex-1 truncate text-sm">{r.payee || f.categoryById.get(r.categoryId)?.name} · {money(r.amount, { hide })}</span>
+              <Button size="sm" onClick={() => void postNow(r)}>Add</Button>
+            </div>
+          ))}
+        </Card>
+      )}
 
       <div className="grid gap-6 lg:grid-cols-5">
         {/* Recent */}
@@ -99,6 +122,33 @@ export default function Dashboard() {
               </div>
             )}
           </Card>
+
+          {/* Budgets */}
+          {budgetRows.length > 0 && (
+            <Card>
+              <div className="mb-3 flex items-center justify-between"><h2 className="font-semibold">Budgets</h2><Link to="/budgets" className="flex items-center text-sm text-brand-600 dark:text-brand-400">All <ChevronRight size={16} /></Link></div>
+              <div className="space-y-3">
+                {budgetRows.slice(0, 4).map((b) => (
+                  <div key={b.id}>
+                    <div className="mb-1 flex justify-between text-sm"><span>{f.categoryById.get(b.categoryId)?.name}</span><span className="tabular text-slate-500">{money(b.spent, { hide, decimals: false })} / {money(b.limit, { hide, decimals: false })}</span></div>
+                    <div className="h-1.5 overflow-hidden rounded-full bg-slate-100 dark:bg-slate-800"><div className={`h-full rounded-full ${b.spent > b.limit ? 'bg-rose-500' : b.spent > b.limit * 0.85 ? 'bg-amber-500' : 'bg-emerald-500'}`} style={{ width: `${Math.min(100, (b.spent / b.limit) * 100)}%` }} /></div>
+                  </div>
+                ))}
+              </div>
+            </Card>
+          )}
+
+          {/* EMI */}
+          {emiRunning.length > 0 && (
+            <Card>
+              <div className="mb-3 flex items-center justify-between"><h2 className="font-semibold">EMI</h2><Link to="/emi" className="flex items-center text-sm text-brand-600 dark:text-brand-400">Open <ChevronRight size={16} /></Link></div>
+              <div className="grid grid-cols-2 gap-3">
+                <div className="rounded-xl bg-amber-50 p-3 dark:bg-amber-500/10"><p className="text-xs text-amber-800 dark:text-amber-300">Billed this month</p><p className="tabular font-semibold text-amber-800 dark:text-amber-300">{money(emiThisMonth, { hide, decimals: false })}</p></div>
+                <div className="rounded-xl bg-violet-50 p-3 dark:bg-violet-500/10"><p className="text-xs text-violet-800 dark:text-violet-300">Others owe you</p><p className="tabular font-semibold text-violet-800 dark:text-violet-300">{money(f.emiReceivable, { hide, decimals: false })}</p></div>
+              </div>
+              {emiBehind.length > 0 && <p className="mt-3 text-xs font-medium text-rose-600">{emiBehind.map((p) => p.name).join(', ')} {emiBehind.length > 1 ? 'are' : 'is'} behind on EMI payments</p>}
+            </Card>
+          )}
 
           {/* Loans */}
           {(f.receivable > 0 || f.payable > 0) && (

@@ -1,7 +1,9 @@
-import { createContext, useCallback, useContext, useState, type ReactNode } from 'react';
+import { createContext, useCallback, useContext, useEffect, useState, type ReactNode } from 'react';
 import { NavLink, Outlet, useLocation, Link, useNavigate } from 'react-router-dom';
-import { AnimatePresence, motion } from 'framer-motion';
-import { LayoutDashboard, ArrowLeftRight, Wallet, LineChart, PieChart, Settings, Plus, Eye, EyeOff, HandCoins, LayoutGrid } from 'lucide-react';
+import { motion } from 'framer-motion';
+import { LayoutDashboard, ArrowLeftRight, Wallet, LineChart, PieChart, Settings, Plus, Eye, EyeOff, HandCoins, LayoutGrid, Target, Repeat, CreditCard } from 'lucide-react';
+import { runRecurring } from '@/lib/recurring';
+import { useToast } from './toast';
 import { TransactionForm } from './TransactionForm';
 import { SyncIndicator } from './SyncIndicator';
 import { IconButton, Sheet, cx } from './ui';
@@ -17,9 +19,12 @@ const NAV = [
   { to: '/', label: 'Home', icon: LayoutDashboard, end: true },
   { to: '/transactions', label: 'Activity', icon: ArrowLeftRight },
   { to: '/accounts', label: 'Accounts', icon: Wallet },
-  { to: '/loans', label: 'Loans', icon: HandCoins },
   { to: '/investments', label: 'Invest', icon: LineChart },
+  { to: '/loans', label: 'Loans', icon: HandCoins },
+  { to: '/emi', label: 'EMI', icon: CreditCard },
   { to: '/reports', label: 'Reports', icon: PieChart },
+  { to: '/budgets', label: 'Budgets', icon: Target },
+  { to: '/recurring', label: 'Repeating', icon: Repeat },
   { to: '/settings', label: 'Settings', icon: Settings },
 ];
 const MOBILE = [NAV[0], NAV[1], NAV[2]];
@@ -42,11 +47,23 @@ export function Layout() {
   const [more, setMore] = useState(false);
   const openTx = useCallback((editing: Transaction | null = null, type: TxType = 'expense') => {
     if (editing?.refType === 'loan') { navigate(`/loans?loan=${editing.refId}`); return; }
+    if (editing?.refType === 'dividend' || editing?.refType === 'fixed') { navigate('/investments'); return; }
+    if (editing?.refType === 'emi' || editing?.refType === 'emi_party') { navigate('/emi'); return; }
     setTx({ open: true, editing, type });
   }, [navigate]);
   const close = useCallback(() => setTx((t) => ({ ...t, open: false })), []);
   const loc = useLocation();
   const { hide, toggleHide } = usePrefs();
+  const toast = useToast();
+
+  // post due repeating entries (salary, rent, DPS…) on open and when the app comes back
+  useEffect(() => {
+    const run = () => runRecurring().then((n) => { if (n) toast({ message: `${n} repeating ${n > 1 ? 'entries' : 'entry'} added` }); }).catch(() => {});
+    const t = setTimeout(run, 800);
+    const onVis = () => { if (document.visibilityState === 'visible') run(); };
+    document.addEventListener('visibilitychange', onVis);
+    return () => { clearTimeout(t); document.removeEventListener('visibilitychange', onVis); };
+  }, [toast]);
 
   return (
     <QuickCtx.Provider value={{ openTx }}>
@@ -94,11 +111,10 @@ export function Layout() {
           </header>
 
           <main className="mx-auto w-full max-w-5xl flex-1 px-4 pt-5 pb-32 sm:px-6 lg:px-10 lg:pt-10 lg:pb-12">
-            <AnimatePresence mode="wait">
-              <motion.div key={loc.pathname} initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -4 }} transition={{ duration: 0.18 }}>
-                <Outlet />
-              </motion.div>
-            </AnimatePresence>
+            {/* fade the new page in; no exit animation, so a page can never be left waiting invisible */}
+            <motion.div key={loc.pathname} initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.2 }}>
+              <Outlet />
+            </motion.div>
           </main>
         </div>
 

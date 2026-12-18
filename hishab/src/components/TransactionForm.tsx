@@ -1,11 +1,11 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { Trash2 } from 'lucide-react';
+import { Plus, Trash2 } from 'lucide-react';
 import { motion } from 'framer-motion';
 import { Button, Field, Input, Select, Segmented, Sheet, IconBadge, cx } from './ui';
 import { useToast } from './toast';
 import { useFinance } from '@/lib/finance';
 import { upsert, softDelete, restore } from '@/lib/repo';
-import { parseAmount, today, money } from '@/lib/format';
+import { parseAmount, today, money, isSum, evalAmount } from '@/lib/format';
 import type { Transaction, TxType } from '@/lib/schema';
 
 const LAST = 'hishab.lastTx';
@@ -56,7 +56,8 @@ export function TransactionForm({ open, onClose, editing, defaultType = 'expense
     await upsert<Transaction>('transactions', {
       ...(editing ? { id: editing.id } : {}),
       type, amount: amt, accountId, toAccountId: type === 'transfer' ? toAccountId : '',
-      categoryId: type === 'transfer' ? '' : categoryId, date, payee: payee.trim(), note: note.trim(),
+      categoryId: type === 'transfer' ? '' : categoryId, date, payee: payee.trim(),
+      note: isSum(amount) && !note.includes(amount.trim()) ? [note.trim(), `(${amount.trim().replace(/\s*\+\s*$/, '')})`].filter(Boolean).join(' ') : note.trim(),
       tags: editing?.tags ?? '', attachmentUrl: editing?.attachmentUrl ?? '', recurringId: editing?.recurringId ?? '',
       refType: editing?.refType ?? '', refId: editing?.refId ?? '',
     });
@@ -100,17 +101,30 @@ export function TransactionForm({ open, onClose, editing, defaultType = 'expense
           ]}
         />
 
-        <div className="flex items-baseline justify-center gap-2 py-2">
-          <span className={cx('text-3xl font-semibold', tone)}>৳</span>
-          <input
-            ref={amountRef}
-            inputMode="decimal"
-            placeholder="0"
-            value={amount}
-            onChange={(e) => setAmount(e.target.value.replace(/[^\d.,]/g, ''))}
-            className={cx('tabular w-full max-w-[14rem] bg-transparent text-center text-5xl font-semibold tracking-tight outline-none placeholder:text-slate-300 dark:placeholder:text-slate-700', tone)}
-            aria-label="Amount"
-          />
+        <div className="py-2">
+          <div className="flex items-baseline justify-center gap-2">
+            <span className={cx('text-3xl font-semibold', tone)}>৳</span>
+            <input
+              ref={amountRef}
+              inputMode="decimal"
+              placeholder="0"
+              value={amount}
+              onChange={(e) => setAmount(e.target.value.replace(/[^\d.,+\-−\s০-৯]/g, ''))}
+              className={cx('tabular w-full min-w-0 max-w-[16rem] bg-transparent text-center font-semibold tracking-tight outline-none placeholder:text-slate-300 dark:placeholder:text-slate-700', amount.length > 9 ? 'text-3xl' : 'text-5xl', tone)}
+              aria-label="Amount"
+            />
+            <button type="button" tabIndex={-1} aria-label="Add another amount" title="Add another amount"
+              onMouseDown={(e) => e.preventDefault()}
+              onClick={() => { setAmount((a) => (a.trim() ? `${a.trim()} + ` : a)); amountRef.current?.focus(); }}
+              className="flex h-9 w-9 shrink-0 items-center justify-center self-center rounded-xl bg-slate-100 text-slate-500 transition hover:text-brand-600 dark:bg-slate-800">
+              <Plus size={18} />
+            </button>
+          </div>
+          {isSum(amount) && (
+            <p className="tabular mt-1 text-center text-sm font-semibold text-brand-700 dark:text-brand-400">
+              {Number.isNaN(parseAmount(amount)) ? 'Check the numbers' : `= ${money(parseAmount(amount))}`} <span className="font-normal text-slate-400">· {evalAmount(amount).terms} amounts</span>
+            </p>
+          )}
         </div>
 
         {type !== 'transfer' && (

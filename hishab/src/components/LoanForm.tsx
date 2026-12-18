@@ -1,3 +1,4 @@
+import { AmountInput } from './AmountInput';
 import { useEffect, useMemo, useState } from 'react';
 import { Button, Field, Input, Select, Segmented, Sheet } from './ui';
 import { useToast } from './toast';
@@ -79,7 +80,7 @@ export function LoanForm({ open, onClose, editing, defaultDirection = 'lent' }: 
 
         {!editing && (
           <>
-            <Field label="Amount"><Input inputMode="decimal" value={amount} onChange={(e) => setAmount(e.target.value)} placeholder="৳ 0" className="text-lg font-semibold" /></Field>
+            <Field label="Amount"><AmountInput value={amount} onChange={(v) => setAmount(v)} placeholder="৳ 0" className="text-lg font-semibold" /></Field>
             <Field label={lent ? 'Money went from' : 'Money came into'} hint="Pick “Not tracked” for old loans or cash you don't track">
               <Select value={accountId} onChange={(e) => setAccountId(e.target.value)}>
                 <option value="">Not tracked in an account</option>

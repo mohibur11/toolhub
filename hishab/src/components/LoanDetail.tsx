@@ -1,3 +1,4 @@
+import { AmountInput } from './AmountInput';
 import { useEffect, useState } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { Pencil, Trash2, MessageCircle, CheckCircle2, RotateCcw, Ban, X } from 'lucide-react';
@@ -107,12 +108,12 @@ export function LoanDetail({ loan, onClose, onEdit }: { loan: Loan | null; onClo
                   <IconButton label="Cancel" onClick={() => setMode(null)}><X size={16} /></IconButton>
                 </div>
                 <div className="grid grid-cols-2 gap-3">
-                  <Field label="Amount"><Input autoFocus inputMode="decimal" value={amount} onChange={(e) => setAmount(e.target.value)} placeholder="৳ 0" /></Field>
+                  <Field label="Amount"><AmountInput autoFocus value={amount} onChange={setAmount} placeholder="৳ 0" /></Field>
                   <Field label="Date"><Input type="date" value={date} onChange={(e) => setDate(e.target.value)} /></Field>
                 </div>
                 {mode === 'repay' && (
                   <Field label="Plus interest (optional)" hint={lent ? 'Recorded as income' : 'Recorded as an expense'}>
-                    <Input inputMode="decimal" value={interest} onChange={(e) => setInterest(e.target.value)} placeholder="৳ 0" />
+                    <AmountInput value={interest} onChange={(v) => setInterest(v)} placeholder="৳ 0" />
                   </Field>
                 )}
                 <Field label={cashType(l, mode) === 'loan_in' ? 'Money came into' : 'Money went from'}>

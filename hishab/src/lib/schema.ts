@@ -98,7 +98,8 @@ export const TABLES = {
       ['kind', 'string'], ['name', 'string'], ['certificateNo', 'string'], ['institution', 'string'],
       ['principal', 'number'], ['ratePercent', 'number'], ['startDate', 'string'], ['maturityDate', 'string'],
       ['payoutFrequency', 'string'], ['taxPercent', 'number'], ['accountId', 'string'], ['nominee', 'string'],
-      ['status', 'string'], ['note', 'string'],
+      ['status', 'string'], ['note', 'string'], ['installment', 'number'], ['maturityAmount', 'number'],
+      ['closedDate', 'string'], ['closedAmount', 'number'],
     ],
   },
   fixedIncomePayouts: {
@@ -115,6 +116,16 @@ export const TABLES = {
       ['direction', 'string'], ['party', 'string'], ['phone', 'string'], ['principal', 'number'], ['ratePercent', 'number'],
       ['startDate', 'string'], ['dueDate', 'string'], ['accountId', 'string'], ['status', 'string'], ['note', 'string'],
     ],
+  },
+  emis: {
+    sheet: 'EMIs',
+    cols: [
+      ['cardAccountId', 'string'], ['item', 'string'], ['merchant', 'string'], ['purchaseDate', 'string'],
+      ['principal', 'number'], ['tenure', 'number'], ['ratePercent', 'number'], ['installment', 'number'],
+      ['fee', 'number'], ['firstDueDate', 'string'], ['forWhom', 'string'], ['phone', 'string'],
+      ['categoryId', 'string'], ['status', 'string'], ['settledDate', 'string'], ['note', 'string'],
+    ],
+    indexes: ['cardAccountId'],
   },
   goals: {
     sheet: 'Goals',
@@ -175,4 +186,43 @@ export type LoanStatus = 'open' | 'settled' | 'written_off';
 export interface Loan extends BaseRow {
   direction: LoanDirection; party: string; phone: string; principal: number; ratePercent: number;
   startDate: string; dueDate: string; accountId: string; status: LoanStatus; note: string;
+}
+
+export interface Instrument extends BaseRow {
+  symbol: string; name: string; kind: string; exchange: string; sector: string; faceValue: number; note: string;
+}
+export type TradeSide = 'buy' | 'sell' | 'ipo' | 'right';
+export interface Trade extends BaseRow {
+  date: string; accountId: string; instrumentId: string; side: TradeSide; qty: number; price: number;
+  commission: number; otherFees: number; note: string;
+}
+export interface Price extends BaseRow { instrumentId: string; date: string; price: number; source: string }
+export interface Dividend extends BaseRow {
+  instrumentId: string; recordDate: string; payDate: string; type: 'cash' | 'stock'; ratePercent: number;
+  bonusShares: number; gross: number; tax: number; net: number; accountId: string; note: string;
+}
+export type PayoutFrequency = 'monthly' | 'quarterly' | 'half_yearly' | 'yearly' | 'at_maturity';
+export interface FixedIncome extends BaseRow {
+  kind: string; name: string; certificateNo: string; institution: string; principal: number; ratePercent: number;
+  startDate: string; maturityDate: string; payoutFrequency: PayoutFrequency; taxPercent: number; accountId: string;
+  nominee: string; status: 'active' | 'closed'; note: string; installment: number; maturityAmount: number;
+  closedDate: string; closedAmount: number;
+}
+export interface FixedPayout extends BaseRow {
+  fixedIncomeId: string; dueDate: string; gross: number; tax: number; net: number; received: boolean;
+  receivedDate: string; transactionId: string;
+}
+export interface Budget extends BaseRow { month: string; categoryId: string; limit: number; rollover: boolean }
+export type Frequency = 'daily' | 'weekly' | 'monthly' | 'yearly';
+export interface Recurring extends BaseRow {
+  type: 'expense' | 'income' | 'transfer'; amount: number; accountId: string; toAccountId: string; categoryId: string;
+  payee: string; note: string; frequency: Frequency; interval: number; nextDate: string; endDate: string;
+  autoPost: boolean; active: boolean;
+}
+
+export interface Emi extends BaseRow {
+  cardAccountId: string; item: string; merchant: string; purchaseDate: string; principal: number; tenure: number;
+  ratePercent: number; installment: number; fee: number; firstDueDate: string;
+  /** '' = my own EMI; otherwise the relative/friend who uses the card and pays me back */
+  forWhom: string; phone: string; categoryId: string; status: 'active' | 'settled'; settledDate: string; note: string;
 }

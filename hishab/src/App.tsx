@@ -7,8 +7,12 @@ import Dashboard from './pages/Dashboard';
 import Transactions from './pages/Transactions';
 import Accounts from './pages/Accounts';
 import Settings from './pages/Settings';
-import ComingSoon from './pages/ComingSoon';
 import Loans from './pages/Loans';
+import Investments from './pages/Investments';
+import Reports from './pages/Reports';
+import Budgets from './pages/Budgets';
+import RecurringPage from './pages/RecurringPage';
+import EmiPage from './pages/EmiPage';
 
 export default function App() {
   const { phase } = useAuth();
@@ -22,8 +26,11 @@ export default function App() {
           <Route path="transactions" element={<Transactions />} />
           <Route path="accounts" element={<Accounts />} />
           <Route path="loans" element={<Loans />} />
-          <Route path="investments" element={<ComingSoon title="Investments" icon="TrendingUp" text="Stocks (DSE/CSE), dividends, Sanchayapatra, Sukuk, bonds, FDR & DPS — with profit/loss and payout schedules." />} />
-          <Route path="reports" element={<ComingSoon title="Reports" icon="LineChart" text="Charts for net worth, cash flow, spending by category, portfolio mix and passive income." />} />
+          <Route path="emi" element={<EmiPage />} />
+          <Route path="investments" element={<Investments />} />
+          <Route path="reports" element={<Reports />} />
+          <Route path="budgets" element={<Budgets />} />
+          <Route path="recurring" element={<RecurringPage />} />
           <Route path="settings" element={<Settings />} />
           <Route path="*" element={<Navigate to="/" replace />} />
         </Route>
