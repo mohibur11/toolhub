@@ -1,6 +1,6 @@
 import { useSyncExternalStore } from 'react';
 import { table } from './db';
-import { AuthError, getValidToken } from './google';
+import { AuthError, ensureToken } from './google';
 import { ensureSchema, readAll, toRowArray, writeRows, type Headers } from './sheets';
 import { TABLE_NAMES, type BaseRow, type TableName } from './schema';
 
@@ -53,7 +53,7 @@ export async function syncNow(): Promise<void> {
   if (!ctx || ctx.local) return;
   if (running) { again = true; return; }
   if (!navigator.onLine) { set({ status: 'offline' }); return; }
-  if (!getValidToken()) { set({ status: 'needs-auth' }); return; }
+  if (!(await ensureToken())) { set({ status: 'needs-auth' }); return; }
 
   running = true;
   set({ status: 'syncing', error: null });

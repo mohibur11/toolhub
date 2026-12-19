@@ -23,7 +23,7 @@
       <header><img src="./icon.svg" alt="" /><strong>Hishab</strong></header>
       <article>
         <h1>Privacy Policy</h1>
-        <p class="meta">Last updated: 13 December 2026</p>
+        <p class="meta">Last updated: 19 December 2026</p>
         <p>
           Hishab is a free personal finance tracker for expenses, income, accounts, loans and investments. It is a personal,
           non-commercial project published on <a href="../../">Toolhub</a>. This page explains what data Hishab handles and how.
@@ -55,10 +55,18 @@
           </li>
           <li>
             <strong>On your device</strong>, a copy in your browser's storage (IndexedDB), so the app opens instantly and works offline.
-            Your Google access (which expires after about an hour) and basic profile are kept in the browser's local storage.
+            Your Google access (which expires after about an hour), a long-lived sign-in (refresh token) that lets Hishab renew
+            that access in the background, and your basic profile are kept in the browser's local storage.
           </li>
         </ul>
         <p>In guest mode ("Try it without an account") everything stays on your device only and nothing goes to Google.</p>
+
+        <h2>Background sign-in</h2>
+        <p>
+          To renew Google access without showing a sign-in window, Hishab sends the refresh token kept on your device to a small
+          helper script (Google Apps Script) run by the app's author. The helper only passes it to Google's sign-in server and
+          returns a fresh access pass. It does not store, log or read your tokens or any of your data.
+        </p>
 
         <h2>Limited Use</h2>
         <p>
@@ -73,7 +81,7 @@
 
         <h2>Retention and deletion</h2>
         <ul>
-          <li><strong>Signing out</strong> removes Hishab's copy of your data, your Google access and your profile from that device. Your Google Sheet stays in your Drive.</li>
+          <li><strong>Signing out</strong> removes Hishab's copy of your data, your Google access, the refresh token (which is also revoked at Google) and your profile from that device. Your Google Sheet stays in your Drive.</li>
           <li><strong>To delete your data</strong>, delete the "Hishab — Finance DB" sheet from your Google Drive (it goes to Drive's trash, which Google empties after 30 days).</li>
           <li>You can remove Hishab's access at any time at <a href="https://myaccount.google.com/connections" target="_blank" rel="noopener">myaccount.google.com/connections</a>.</li>
         </ul>

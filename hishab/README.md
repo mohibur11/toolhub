@@ -255,6 +255,60 @@ On a phone, open it in Chrome → menu → **Install app / Add to Home screen**.
 Toolhub is served straight from the `main` branch with no CI, so **after any source change, run
 `npm run build:toolhub` and commit `tools/hishab/` together with the source.**
 
+---
+
+## Part D: Background sign-in (no Google window when you open the app)
+
+Google gives a browser app access for about an hour at a time. Without help, renewing it means showing
+Google's window. A tiny **token helper**, a Google Apps Script running under your own Google account (free),
+renews it silently instead. You sign in once per device; after that, sync just happens.
+
+It stores nothing. Your long-lived sign-in (a "refresh token") stays on your own device. The client secret lives
+only in the script's settings, never in this repo.
+
+**D1. Get the client secret**
+1. <https://console.cloud.google.com/> → project **Hishab** → **Google Auth Platform → Clients** → open **Hishab web**.
+2. Under **Client secrets**, copy the secret. If none is shown (Google shows a secret only once), click
+   **Add secret** and copy the new one.
+
+**D2. Create the script**
+1. Open <https://script.google.com/> → **New project**. Rename it (top left) to `Hishab token helper`.
+2. Delete the sample code, paste everything from **`apps-script/TokenBroker.gs`** in this folder, and click **Save** (💾).
+
+**D3. Give it the two settings**
+1. Left sidebar → **Project Settings** (⚙️) → scroll to **Script properties** → **Add script property**:
+   - `CLIENT_ID` = your client ID (the one in `js/hishab-config.js`)
+   - `CLIENT_SECRET` = the secret from D1
+2. Click **Save script properties**.
+
+**D4. Publish it as a web app**
+1. Top right **Deploy → New deployment**. Click the ⚙️ next to "Select type" → **Web app**.
+2. Description: `v1`. **Execute as: Me**. **Who has access: Anyone**. Click **Deploy**.
+3. Google asks you to authorise it: **Authorize access** → choose your account → **Advanced** →
+   **Go to Hishab token helper (unsafe)** → **Allow**. ("Unsafe" only means Google hasn't reviewed your own script.
+   The permission it asks for is "Connect to an external service", which it needs to talk to Google's sign-in server.)
+4. Copy the **Web app URL** (it ends in `/exec`).
+
+**D5. Check it.** Open that URL in your browser. You should see `{"app":"Hishab token helper","ready":true}`.
+If `ready` is `false`, recheck the Script properties in D3.
+
+**D6. Tell Hishab where it is.** In `toolhub/js/hishab-config.js`, add the URL:
+```js
+window.HISHAB_CONFIG = {
+  googleClientId: "…apps.googleusercontent.com",
+  tokenHelperUrl: "https://script.google.com/macros/s/…/exec",
+};
+```
+Commit and push. No rebuild needed.
+
+**D7. Sign in once more on each device.** In Hishab: **Settings → Sign out → Continue with Google**. Google asks you
+to allow access again; that's what sets up the background renewal for that device. From then on, Hishab opens
+straight to your data and syncs silently, even after days closed.
+
+*Changing the script later:* **Deploy → Manage deployments → ✏️ → Version: New version → Deploy** keeps the same URL.
+*Without the helper,* Hishab still works: it never opens Google by itself, and the sync chip shows "Tap to reconnect"
+when access runs out.
+
 ## Changing the app
 
 ```bash
@@ -275,7 +329,9 @@ npm run build            # standalone build into dist/ (any static host)
 | "Google hasn't verified this app" warning | A sensitive scope slipped in. Recheck **B3.3**: only the four non-sensitive scopes. |
 | Sign-in window flashes and closes, nothing happens | The browser blocked the popup. Allow popups for the site and try again. |
 | Sync chip says "Retrying…" and Settings shows "Google Sheets API has not been used in project…" | **B2** wasn't done in the Hishab project. Enable both APIs and wait a minute. |
-| Sync chip says "Tap to reconnect" | Google access lasts about an hour. Tap once and it renews (usually without asking anything). |
+| Sync chip says "Tap to reconnect" | Google access lasts about an hour. Set up the token helper (Part D) so it renews silently, or tap once to renew. |
+| Sign-in fails with `not_configured` | The token helper's Script properties are missing (Part D, D3). |
+| Sign-in fails with `invalid_client` / `unauthorized_client` | The helper's CLIENT_ID / CLIENT_SECRET don't belong to the same Hishab web client. Recheck D1 and D3. |
 
 ## How sync works
 
@@ -306,7 +362,8 @@ src/
   lib/sync.ts       local-first sync engine + status
   lib/db.ts         IndexedDB (Dexie), one database per Google account
   lib/repo.ts       upsert / soft delete / live queries
-  lib/google.ts     Google sign-in (token popup)
+  lib/google.ts     Google sign-in; silent renewal through the token helper
+apps-script/TokenBroker.gs  the token helper (Part D)
   lib/config.ts     client ID from js/hishab-config.js or .env
   lib/finance.ts    balances, net worth, month totals, loan summaries
   lib/loans.ts      lend / borrow / repay logic, reminders

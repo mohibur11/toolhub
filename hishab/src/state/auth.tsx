@@ -1,6 +1,7 @@
 import { createContext, useCallback, useContext, useEffect, useState, type ReactNode } from 'react';
 import { openDb, deleteLocalDb, table } from '@/lib/db';
-import { clearToken, fetchUserInfo, getValidToken, requestToken, type GoogleUser } from '@/lib/google';
+import { canRenewInBackground, clearToken, fetchUserInfo, getValidToken, refreshSilently, requestToken, signInWithCode, type GoogleUser } from '@/lib/google';
+import { TOKEN_HELPER_URL } from '@/lib/config';
 import { createSpreadsheet, findSpreadsheet, isSpreadsheetGone } from '@/lib/sheets';
 import { configureSync, startAutoSync, stopSync, syncNow, getSyncState, requestSync, useSyncState } from '@/lib/sync';
 import { seedDefaults } from '@/lib/seed';
@@ -70,30 +71,31 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     return startAutoSync();
   }, [phase, session]);
 
+  // A deliberate tap on "Tap to reconnect": silent renewal first, Google's window only if that can't work.
   const reconnect = useCallback(async () => {
     if (!session || session.mode !== 'google') return;
-    await requestToken({ prompt: '', hint: session.user.email });
+    if (!(await refreshSilently())) {
+      if (TOKEN_HELPER_URL) await signInWithCode({ hint: session.user.email });
+      else await requestToken({ prompt: '', hint: session.user.email });
+    }
     requestSync(0);
   }, [session]);
 
-  // Token expired: refresh quietly on the user's next tap (browsers need a tap to open Google's window).
+  // Access expired: renew in the background. Never opens a Google window by itself.
   useEffect(() => {
-    if (sync.status !== 'needs-auth' || !navigator.onLine || session?.mode !== 'google') return;
-    const lastTry = Number(sessionStorage.getItem('hishab.autoReconnect') || 0);
-    if (Date.now() - lastTry < 10 * 60_000) return;
-    const handler = () => {
-      sessionStorage.setItem('hishab.autoReconnect', String(Date.now()));
-      reconnect().catch(() => { /* user can use the Reconnect chip */ });
-    };
-    window.addEventListener('pointerdown', handler, { once: true, capture: true });
-    return () => window.removeEventListener('pointerdown', handler, { capture: true });
-  }, [sync.status, session, reconnect]);
+    if (sync.status !== 'needs-auth' || !navigator.onLine || session?.mode !== 'google' || !canRenewInBackground()) return;
+    let alive = true;
+    void refreshSilently().then((t) => { if (t && alive) requestSync(0); });
+    return () => { alive = false; };
+  }, [sync.status, session]);
 
   const signIn = useCallback(async () => {
     setError(null);
     try {
       setStep('Waiting for Google…');
-      await requestToken({ prompt: 'select_account' });
+      // with the token helper, sign-in also sets up silent renewal for this device
+      if (TOKEN_HELPER_URL) await signInWithCode();
+      else await requestToken({ prompt: 'select_account' });
       setPhase('working');
       setStep('Loading your profile…');
       const user = await fetchUserInfo();
