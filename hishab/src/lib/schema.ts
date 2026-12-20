@@ -28,7 +28,7 @@ export const TABLES = {
     cols: [
       ['name', 'string'], ['kind', 'string'], ['provider', 'string'], ['accountNo', 'string'],
       ['openingBalance', 'number'], ['currency', 'string'], ['color', 'string'], ['icon', 'string'],
-      ['archived', 'boolean'], ['note', 'string'], ['sort', 'number'],
+      ['archived', 'boolean'], ['note', 'string'], ['sort', 'number'], ['creditLimit', 'number'],
     ],
     indexes: ['kind'],
   },
@@ -162,6 +162,8 @@ export interface Account extends BaseRow {
   name: string; kind: AccountKind; provider: string; accountNo: string;
   openingBalance: number; currency: string; color: string; icon: string;
   archived: boolean; note: string; sort: number;
+  /** credit cards only: the most the bank lets you owe on it (0 = not set) */
+  creditLimit?: number;
 }
 
 export interface Category extends BaseRow {

@@ -23,7 +23,10 @@ Live (once published): `https://mohibur11.github.io/toolhub/tools/hishab/`
   next-90-days view
 - **Reports:** net worth over time, money in vs out, spending by category, passive income, each with a table view
 - **EMI on credit cards:** your own and ones relatives use; monthly schedule, what's billed this month, early settlement;
-  for relatives: flexible payments (for one EMI or spread oldest-first), due-so-far vs paid, behind/ahead, "who paid when", WhatsApp reminder
+  for relatives: they pay you any amount on any day (for one EMI or spread oldest-first) into any account, or straight
+  into the card; each installment shows paid / part paid / not paid yet; due-so-far vs paid, behind/ahead, WhatsApp reminder
+- **Credit card limits:** set each card's limit; Accounts shows used vs available with a bar, and expense / EMI forms warn
+  before you go over it
 - **Budgets** per category per month, and **repeating entries** (salary, rent, bills, DPS) that post on their own
 
 ---
@@ -350,6 +353,8 @@ npm run build            # standalone build into dist/ (any static host)
 - EMI: the purchase goes on the card for the full amount owed to the bank (installments + fee). My own EMI is an expense;
   one for a relative is money they owe me (it counts in net worth until they pay). Their payments are `loan_in`
   transactions linked to the EMI or to the person.
+- Card limit: used = what you owe on the card (its negative balance), so an EMI blocks its full amount until its
+  installments are paid, the way banks do. Over-limit entries are warned about, not blocked.
 - Repeating entries use a fixed id per date (`rec-<id>-<date>`), so two devices posting the same bill never duplicate it.
 - Net worth = account balances + money owed to you − money you owe + shares at your latest prices + savings instruments.
 

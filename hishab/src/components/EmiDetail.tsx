@@ -1,9 +1,9 @@
 import { useState } from 'react';
-import { CheckCircle2, Circle, Pencil, Trash2, Lock, RotateCcw, X } from 'lucide-react';
+import { AlertCircle, CheckCircle2, Circle, CircleDot, Pencil, Trash2, Lock, RotateCcw, X } from 'lucide-react';
 import { Button, Field, Input, Sheet, IconButton, cx } from './ui';
 import { useToast } from './toast';
 import { useFinance } from '@/lib/finance';
-import { emiSchedule } from '@/lib/emi';
+import { coverage, emiSchedule, type CoverRow } from '@/lib/emi';
 import { deleteEmi, settleEmi, reopenEmi } from '@/lib/emiActions';
 import { dayLabel, money, today } from '@/lib/format';
 import { usePrefs } from '@/state/prefs';
@@ -23,6 +23,14 @@ export function EmiDetail({ id, onClose, onEdit, onPay }: { id: string | null; o
   const other = !!e.forWhom.trim();
   const billedAmt = sched.filter((x) => x.billed).reduce((s, x) => s + x.amount, 0);
   const card = f.accountById.get(e.cardAccountId);
+  const cover = other ? coverage(e, pos.paid, t0) : [];
+  const who = e.forWhom.trim();
+  const coverText = (x: CoverRow) => {
+    const bank = x.billed ? 'Billed to card' : 'Upcoming';
+    if (x.state === 'paid') return `${bank} · ${x.billed ? 'paid' : 'paid ahead'}`;
+    if (x.state === 'part') return `${bank} · ${money(x.covered, { hide, decimals: false })} of ${money(x.amount, { hide, decimals: false })} paid`;
+    return x.state === 'unpaid' ? `${bank} · not paid yet` : bank;
+  };
 
   async function remove() {
     const undo = await deleteEmi(e);
@@ -60,6 +68,28 @@ export function EmiDetail({ id, onClose, onEdit, onPay }: { id: string | null; o
           </div>
         )}
 
+        {other ? (
+          <section>
+            <h3 className="mb-1 text-xs font-medium uppercase tracking-wide text-slate-500">Installments</h3>
+            <p className="mb-2 text-xs text-slate-500">Your bank bills these to the card on fixed dates. {who} can pay you any amount, on any day: each payment fills them from the oldest.</p>
+            <div className="divide-y divide-slate-100 dark:divide-slate-800">
+              {cover.map((x) => (
+                <div key={x.n} className="flex items-center gap-3 py-2" data-state={x.state}>
+                  {x.state === 'paid' ? <CheckCircle2 size={17} className="shrink-0 text-emerald-500" />
+                    : x.state === 'part' ? <CircleDot size={17} className="shrink-0 text-amber-500" />
+                      : x.state === 'unpaid' ? <AlertCircle size={17} className="shrink-0 text-rose-500" />
+                        : <Circle size={17} className="shrink-0 text-slate-300 dark:text-slate-600" />}
+                  <span className="w-8 shrink-0 text-xs text-slate-400">{x.fee ? 'Fee' : `#${x.n}`}</span>
+                  <span className="min-w-0 flex-1">
+                    <span className={cx('block text-sm', x.date.slice(0, 7) === t0.slice(0, 7) && 'font-semibold')}>{dayLabel(x.date)}{x.date.slice(0, 7) === t0.slice(0, 7) && ' · this month'}</span>
+                    <span className={cx('block text-xs', x.state === 'unpaid' ? 'text-rose-600 dark:text-rose-400' : x.state === 'part' ? 'text-amber-600 dark:text-amber-400' : 'text-slate-400')}>{coverText(x)}</span>
+                  </span>
+                  <span className="tabular text-sm">{money(x.amount, { hide })}</span>
+                </div>
+              ))}
+            </div>
+          </section>
+        ) : (
         <section>
           <h3 className="mb-1 text-xs font-medium uppercase tracking-wide text-slate-500">Installments</h3>
           <div className="divide-y divide-slate-100 dark:divide-slate-800">
@@ -74,12 +104,22 @@ export function EmiDetail({ id, onClose, onEdit, onPay }: { id: string | null; o
             {e.fee > 0 && <div className="flex items-center gap-3 py-2 text-sm text-slate-500"><span className="w-[17px]" /><span className="w-8" /><span className="flex-1">Processing fee</span><span className="tabular">{money(e.fee, { hide })}</span></div>}
           </div>
         </section>
+        )}
 
         {other && pos.payments.length > 0 && (
           <section>
-            <h3 className="mb-1 text-xs font-medium uppercase tracking-wide text-slate-500">Payments counted for this EMI</h3>
+            <h3 className="mb-1 text-xs font-medium uppercase tracking-wide text-slate-500">Payments from {who} for this EMI</h3>
             {pos.payments.map((p, i) => (
-              <div key={i} className="flex justify-between py-1.5 text-sm"><span>{dayLabel(p.tx.date)}{p.amount < p.tx.amount && <span className="text-xs text-slate-400"> (part of {money(p.tx.amount, { decimals: false })})</span>}</span><span className="tabular text-emerald-600 dark:text-emerald-400">{money(p.amount, { hide })}</span></div>
+              <div key={i} className="flex justify-between gap-3 py-1.5 text-sm">
+                <span className="min-w-0">
+                  {dayLabel(p.tx.date)}
+                  <span className="text-xs text-slate-400">
+                    {f.accountById.get(p.tx.accountId) ? ` · into ${f.accountById.get(p.tx.accountId)!.name}` : ''}
+                    {p.amount < p.tx.amount && ` · part of ${money(p.tx.amount, { hide, decimals: false })}`}
+                  </span>
+                </span>
+                <span className="tabular shrink-0 text-emerald-600 dark:text-emerald-400">{money(p.amount, { hide })}</span>
+              </div>
             ))}
           </section>
         )}

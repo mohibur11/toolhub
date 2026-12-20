@@ -44,17 +44,17 @@ export function EmiPaymentForm({ open, onClose, party, emiId }: { open: boolean;
           </div>
         )}
         <div className="grid grid-cols-2 gap-3">
-          <Field label="Amount"><AmountInput autoFocus value={amount} onChange={setAmount} placeholder="৳ 0" className="text-lg font-semibold" /></Field>
+          <Field label="Amount" hint="Any amount, even part of an installment"><AmountInput autoFocus value={amount} onChange={setAmount} placeholder="৳ 0" className="text-lg font-semibold" /></Field>
           <Field label="Date"><Input type="date" value={date} onChange={(e) => setDate(e.target.value)} /></Field>
         </div>
-        <Field label="Received into" hint="Where the money arrived (bKash, cash, bank…)">
+        <Field label="Received into" hint="Where the money arrived: bKash, cash, bank… or the card itself if they paid the card bill directly">
           <Select value={accountId} onChange={(e) => setAccountId(e.target.value)}>
             <option value="">Not tracked in an account</option>
             {f.accounts.filter((a) => !a.archived).map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}
           </Select>
         </Field>
         {active.length > 1 && (
-          <Field label="For which EMI" hint="Automatic pays the oldest EMI first">
+          <Field label="For which EMI" hint="Automatic fills the oldest unpaid installment first">
             <Select value={target} onChange={(e) => setTarget(e.target.value)}>
               <option value="">Automatic (oldest first)</option>
               {active.map((x) => <option key={x.emi.id} value={x.emi.id}>{x.emi.item} · {money(x.outstanding, { decimals: false })} left</option>)}

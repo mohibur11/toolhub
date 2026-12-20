@@ -7,6 +7,8 @@ import { useFinance } from '@/lib/finance';
 import { upsert, softDelete, restore } from '@/lib/repo';
 import { parseAmount, today, money, isSum, evalAmount } from '@/lib/format';
 import type { Transaction, TxType } from '@/lib/schema';
+import { cardUse, isOutflow } from '@/lib/cards';
+import { LimitHint } from './CardLimit';
 
 const LAST = 'hishab.lastTx';
 
@@ -156,6 +158,12 @@ export function TransactionForm({ open, onClose, editing, defaultType = 'expense
               <option value="" disabled>Select account</option>
               {active.map((a) => <option key={a.id} value={a.id}>{a.name} · {money(balances.get(a.id) ?? 0)}</option>)}
             </Select>
+            {isOutflow(type) && (() => {
+              // when editing, this entry is already in the card's balance: don't count it twice
+              const own = editing && !editing.deleted && editing.accountId === accountId && isOutflow(editing.type) ? Number(editing.amount) || 0 : 0;
+              const amt = parseAmount(amount);
+              return <LimitHint use={cardUse(accounts.find((a) => a.id === accountId), (balances.get(accountId) ?? 0) + own)} spend={Number.isNaN(amt) ? 0 : amt} />;
+            })()}
           </Field>
           {type === 'transfer' && (
             <Field label="To">

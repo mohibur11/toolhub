@@ -31,6 +31,26 @@ export function emiSchedule(e: Emi, asOf: string): Installment[] {
   return out;
 }
 
+export type CoverState = 'paid' | 'part' | 'unpaid' | 'upcoming';
+export interface CoverRow extends Installment { fee: boolean; covered: number; state: CoverState }
+
+/**
+ * The bank's installments, filled by what the person has paid you so far (any amounts, any dates),
+ * oldest first. The fee is due with the first installment, so it's filled first.
+ */
+export function coverage(e: Emi, paid: number, asOf: string): CoverRow[] {
+  const sched = emiSchedule(e, asOf);
+  const fee = Number(e.fee) || 0;
+  const rows: Installment[] = fee > 0 && sched.length ? [{ n: 0, date: sched[0].date, amount: fee, billed: sched[0].billed }, ...sched] : sched;
+  let left = Math.max(0, Number(paid) || 0);
+  return rows.map((x) => {
+    const covered = r2(Math.min(x.amount, left));
+    left = r2(left - covered);
+    const state: CoverState = covered >= x.amount - 0.005 ? 'paid' : covered > 0 ? 'part' : x.billed ? 'unpaid' : 'upcoming';
+    return { ...x, fee: x.n === 0, covered, state };
+  });
+}
+
 /** What has fallen due by `asOf` (fee counts from the first installment). */
 export function dueBy(e: Emi, asOf: string) {
   const s = emiSchedule(e, asOf);

@@ -12,6 +12,7 @@ import { EmiPaymentForm } from '@/components/EmiPaymentForm';
 import { Button, Card, EmptyState, IconButton, PageHeader, Segmented, Skeleton, cx } from '@/components/ui';
 import { useToast } from '@/components/toast';
 import type { Emi } from '@/lib/schema';
+import { cardUse } from '@/lib/cards';
 
 type Tab = 'all' | 'people' | 'done';
 
@@ -66,7 +67,10 @@ export default function EmiPage() {
               <section key={cardId}>
                 <h2 className="mb-2 flex justify-between px-1 text-sm font-semibold text-slate-500 dark:text-slate-400">
                   <span>{f.accountById.get(cardId)?.name ?? 'Card'}</span>
-                  <span className="tabular">{money(list.reduce((s, p) => s + p.emi.installment, 0), { hide, decimals: false })} / month</span>
+                  <span className="tabular">
+                    {money(list.reduce((s, p) => s + p.emi.installment, 0), { hide, decimals: false })} / month
+                    {(() => { const u = cardUse(f.accountById.get(cardId), f.balances.get(cardId) ?? 0); return u ? <span className={cx('font-normal', u.available < 0 ? 'text-rose-600 dark:text-rose-400' : 'text-slate-400')}> · {u.available < 0 ? `${money(-u.available, { hide, decimals: false })} over limit` : `${money(u.available, { hide, decimals: false })} limit left`}</span> : null; })()}
+                  </span>
                 </h2>
                 <div className="grid gap-3 sm:grid-cols-2">
                   {list.map((p, i) => (

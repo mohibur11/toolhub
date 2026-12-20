@@ -4,7 +4,9 @@ import { Button, Field, Input, Select, Segmented, Sheet, cx } from './ui';
 import { useToast } from './toast';
 import { useFinance } from '@/lib/finance';
 import { saveEmi } from '@/lib/emiActions';
-import { calcInstallment, TENURES } from '@/lib/emi';
+import { calcInstallment, totalPayable, TENURES } from '@/lib/emi';
+import { cardUse } from '@/lib/cards';
+import { LimitHint } from './CardLimit';
 import { addMonths } from '@/lib/dates';
 import { money, parseAmount, today } from '@/lib/format';
 import type { Emi } from '@/lib/schema';
@@ -101,6 +103,8 @@ export function EmiForm({ open, onClose, editing, presetParty }: { open: boolean
             {cards.length === 0 && <option value="">Add a credit card in Accounts first</option>}
             {cards.map((a) => <option key={a.id} value={a.id}>{a.name}{a.kind !== 'card' ? ' (not a card)' : ''}</option>)}
           </Select>
+          {/* the bank blocks the whole EMI on the card; it frees up as installments are paid */}
+          <LimitHint use={cardUse(f.accountById.get(cardAccountId), (f.balances.get(cardAccountId) ?? 0) + (editing && !editing.deleted && editing.cardAccountId === cardAccountId ? totalPayable(editing) : 0))} spend={total} />
         </Field>
         <div className="grid grid-cols-2 gap-3">
           <Field label="What was bought"><Input value={item} onChange={(e) => setItem(e.target.value)} placeholder="e.g. Fridge" /></Field>

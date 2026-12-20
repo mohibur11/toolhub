@@ -15,6 +15,7 @@ export function AccountForm({ open, onClose, editing, hasTransactions }: { open:
   const [provider, setProvider] = useState('');
   const [accountNo, setAccountNo] = useState('');
   const [opening, setOpening] = useState('');
+  const [limit, setLimit] = useState('');
   const [color, setColor] = useState(COLORS[3]);
   const [note, setNote] = useState('');
   const [err, setErr] = useState('');
@@ -24,9 +25,10 @@ export function AccountForm({ open, onClose, editing, hasTransactions }: { open:
     setErr('');
     if (editing) {
       setKind(editing.kind); setName(editing.name); setProvider(editing.provider); setAccountNo(editing.accountNo);
-      setOpening(String(editing.openingBalance ?? 0)); setColor(editing.color); setNote(editing.note);
+      setOpening(String(editing.kind === 'card' ? -(editing.openingBalance || 0) : editing.openingBalance ?? 0)); setColor(editing.color); setNote(editing.note);
+      setLimit(editing.creditLimit ? String(editing.creditLimit) : '');
     } else {
-      setKind('bank'); setName(''); setProvider(''); setAccountNo(''); setOpening(''); setColor('#3b82f6'); setNote('');
+      setKind('bank'); setName(''); setProvider(''); setAccountNo(''); setOpening(''); setColor('#3b82f6'); setNote(''); setLimit('');
     }
   }, [open, editing]);
 
@@ -34,12 +36,16 @@ export function AccountForm({ open, onClose, editing, hasTransactions }: { open:
 
   async function save() {
     if (!name.trim()) return setErr('Give the account a name');
-    const ob = opening.trim() === '' ? 0 : parseAmount(opening.replace(/^−/, '-'));
-    if (Number.isNaN(ob)) return setErr('Opening balance must be a number');
+    const entered = opening.trim() === '' ? 0 : parseAmount(opening.replace(/^−/, '-'));
+    if (Number.isNaN(entered)) return setErr(kind === 'card' ? 'What you owe must be a number' : 'Opening balance must be a number');
+    // a card's balance is money owed: entered as a plain amount, stored as a negative balance
+    const ob = kind === 'card' ? -entered : entered;
+    const lim = kind !== 'card' || limit.trim() === '' ? 0 : parseAmount(limit);
+    if (Number.isNaN(lim) || lim < 0) return setErr('Credit limit must be a positive number');
     await upsert<Account>('accounts', {
       ...(editing ? { id: editing.id } : { sort: Date.now() % 1e9, archived: false }),
       kind, name: name.trim(), provider, accountNo: accountNo.trim(), openingBalance: ob,
-      currency: 'BDT', color, icon: kindInfo.icon, note: note.trim(),
+      currency: 'BDT', color, icon: kindInfo.icon, note: note.trim(), creditLimit: lim,
     });
     toast({ message: editing ? 'Account updated' : 'Account added' });
     onClose();
@@ -86,7 +92,11 @@ export function AccountForm({ open, onClose, editing, hasTransactions }: { open:
               <button
                 type="button"
                 key={k.value}
-                onClick={() => { setKind(k.value); setColor(k.color); setProvider(''); }}
+                onClick={() => {
+                  // card amounts are "you owe" (positive); others are balances: keep the same money when switching
+                  if ((k.value === 'card') !== (kind === 'card') && opening.trim()) { const v = parseAmount(opening.replace(/^−/, '-')); if (!Number.isNaN(v)) setOpening(String(-v)); }
+                  setKind(k.value); setColor(k.color); setProvider('');
+                }}
                 className={cx('flex flex-col items-center gap-1.5 rounded-2xl p-2 text-[11px] leading-tight transition', kind === k.value ? 'bg-brand-50 ring-2 ring-brand-500 dark:bg-brand-500/10' : 'hover:bg-slate-50 dark:hover:bg-slate-800')}
               >
                 <IconBadge icon={k.icon} color={k.color} size={36} />
@@ -112,9 +122,20 @@ export function AccountForm({ open, onClose, editing, hasTransactions }: { open:
           <Field label="Account no." hint="Last 4 digits is enough"><Input value={accountNo} onChange={(e) => setAccountNo(e.target.value)} placeholder="•••• 1234" /></Field>
         </div>
 
-        <Field label="Opening balance" hint={kind === 'card' || kind === 'loan' ? 'Use a negative number for money you owe' : 'Balance on the day you start tracking'}>
-          <AmountInput value={opening} onChange={(v) => setOpening(v)} placeholder="0" />
-        </Field>
+        {kind === 'card' ? (
+          <div className="grid grid-cols-2 gap-3">
+            <Field label="Credit limit" hint="The most the bank lets you spend">
+              <AmountInput value={limit} onChange={(v) => setLimit(v)} placeholder="৳ 0" />
+            </Field>
+            <Field label="You owe on it now" hint="Today's card balance. 0 if paid off.">
+              <AmountInput value={opening} onChange={(v) => setOpening(v)} placeholder="0" />
+            </Field>
+          </div>
+        ) : (
+          <Field label="Opening balance" hint={kind === 'loan' ? 'Use a negative number for money you owe' : 'Balance on the day you start tracking'}>
+            <AmountInput value={opening} onChange={(v) => setOpening(v)} placeholder="0" />
+          </Field>
+        )}
 
         <div>
           <span className="mb-2 block text-xs font-medium uppercase tracking-wide text-slate-500 dark:text-slate-400">Color</span>

@@ -5,6 +5,8 @@ import { useFinance } from '@/lib/finance';
 import { money } from '@/lib/format';
 import { usePrefs } from '@/state/prefs';
 import { AccountForm } from '@/components/AccountForm';
+import { LimitBar } from '@/components/CardLimit';
+import { cardUse } from '@/lib/cards';
 import { ACCOUNT_KINDS } from '@/components/icons';
 import { Button, Card, IconBadge, PageHeader, Skeleton } from '@/components/ui';
 import type { Account } from '@/lib/schema';
@@ -44,18 +46,26 @@ export default function Accounts() {
                 <span className="tabular">{money(g.items.reduce((s, a) => s + (f.balances.get(a.id) ?? 0), 0), { hide, decimals: false })}</span>
               </h2>
               <div className="grid gap-3 sm:grid-cols-2">
-                {g.items.map((a, i) => (
-                  <motion.button key={a.id} initial={{ opacity: 0, y: 6 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: i * 0.03 }} whileTap={{ scale: 0.98 }}
-                    onClick={() => setForm({ open: true, editing: a })}
-                    className={`flex items-center gap-3 rounded-2xl bg-white p-4 text-left ring-1 ring-slate-200/70 transition hover:shadow-md dark:bg-slate-900 dark:ring-slate-800 ${a.archived ? 'opacity-50' : ''}`}>
-                    <IconBadge icon={a.icon} color={a.color} size={44} />
-                    <div className="min-w-0 flex-1">
-                      <div className="truncate font-medium">{a.name}</div>
-                      <div className="truncate text-xs text-slate-500">{[a.provider, a.accountNo && `•• ${a.accountNo.slice(-4)}`, a.archived && 'Archived'].filter(Boolean).join(' · ') || g.label}</div>
-                    </div>
-                    <div className={`tabular font-semibold ${(f.balances.get(a.id) ?? 0) < 0 ? 'text-rose-600 dark:text-rose-400' : ''}`}>{money(f.balances.get(a.id) ?? 0, { hide })}</div>
-                  </motion.button>
-                ))}
+                {g.items.map((a, i) => {
+                  const bal = f.balances.get(a.id) ?? 0;
+                  const use = cardUse(a, bal);
+                  return (
+                    <motion.button key={a.id} initial={{ opacity: 0, y: 6 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: i * 0.03 }} whileTap={{ scale: 0.98 }}
+                      onClick={() => setForm({ open: true, editing: a })}
+                      className={`rounded-2xl bg-white p-4 text-left ring-1 ring-slate-200/70 transition hover:shadow-md dark:bg-slate-900 dark:ring-slate-800 ${a.archived ? 'opacity-50' : ''}`}>
+                      <div className="flex items-center gap-3">
+                        <IconBadge icon={a.icon} color={a.color} size={44} />
+                        <div className="min-w-0 flex-1">
+                          <div className="truncate font-medium">{a.name}</div>
+                          <div className="truncate text-xs text-slate-500">{[a.provider, a.accountNo && `•• ${a.accountNo.slice(-4)}`, a.archived && 'Archived'].filter(Boolean).join(' · ') || g.label}</div>
+                        </div>
+                        <div className={`tabular font-semibold ${bal < 0 ? 'text-rose-600 dark:text-rose-400' : ''}`}>{money(bal, { hide })}</div>
+                      </div>
+                      {use && <LimitBar use={use} hide={hide} className="mt-3" />}
+                      {a.kind === 'card' && !use && !a.archived && <p className="mt-2 text-[11px] text-slate-400">Tap to set the credit limit</p>}
+                    </motion.button>
+                  );
+                })}
               </div>
             </section>
           ))}
