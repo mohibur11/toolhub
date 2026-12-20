@@ -56,6 +56,37 @@ export default function EmiPage() {
         <Card><p className="text-xs text-slate-500">Behind right now</p><p className="tabular mt-1 text-lg font-semibold text-rose-600 dark:text-rose-400">{money(parties.reduce((s, p) => s + Math.max(0, p.behind), 0), { hide, decimals: false })}</p><p className="text-xs text-slate-400">due but not paid to you</p></Card>
       </div>
 
+      {f.emiOrphans.length > 0 && (
+        <Card className="mb-5 ring-amber-300/70 dark:ring-amber-500/30">
+          <div className="flex items-start gap-3">
+            <AlertCircle size={18} className="mt-0.5 shrink-0 text-amber-500" />
+            <div className="min-w-0 flex-1 space-y-3">
+              <div>
+                <h2 className="font-semibold">Payments without an EMI</h2>
+                <p className="text-sm text-slate-500">These were recorded for someone who has no EMI here any more (it was deleted). They still count in the account they went into. Add the EMI again and they count towards it, or delete them.</p>
+              </div>
+              {f.emiOrphans.map((o) => (
+                <div key={o.key} className="rounded-xl bg-slate-50 p-3 dark:bg-slate-800/50">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <span className="font-medium">{o.name} <span className="tabular font-normal text-slate-500">· {money(o.total, { hide, decimals: false })}</span></span>
+                    <Button size="sm" onClick={() => setForm({ open: true, editing: null, party: o.name })}><Plus size={14} /> Add EMI for {o.name}</Button>
+                  </div>
+                  {o.payments.map((t) => (
+                    <div key={t.id} className="mt-1 flex items-center justify-between gap-2 text-sm">
+                      <span className="min-w-0 truncate text-slate-600 dark:text-slate-300">{dayLabel(t.date)}{f.accountById.get(t.accountId) ? <span className="text-xs text-slate-400"> · into {f.accountById.get(t.accountId)!.name}</span> : null}</span>
+                      <span className="flex items-center gap-1">
+                        <span className="tabular text-emerald-600 dark:text-emerald-400">{money(t.amount, { hide })}</span>
+                        <IconButton label="Delete payment" className="h-7 w-7" onClick={async () => { const undo = await deleteEmiPayment(t); toast({ message: 'Payment deleted', action: { label: 'Undo', run: () => void undo() } }); }}><Trash2 size={13} /></IconButton>
+                      </span>
+                    </div>
+                  ))}
+                </div>
+              ))}
+            </div>
+          </div>
+        </Card>
+      )}
+
       <div className="mb-4 sm:w-96"><Segmented<Tab> value={tab} onChange={setTab} options={[{ value: 'all', label: 'Running' }, { value: 'people', label: 'By person' }, { value: 'done', label: 'Finished' }]} /></div>
 
       {!f.ready ? <Skeleton className="h-48" /> : f.emis.length === 0 ? (

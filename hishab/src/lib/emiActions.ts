@@ -1,6 +1,6 @@
 import { table } from './db';
 import { upsert, softDelete, restore } from './repo';
-import { totalPayable } from './emi';
+import { isEmiPayment, partyKey, totalPayable } from './emi';
 import type { Emi, Transaction } from './schema';
 
 const base = { toAccountId: '', tags: '', attachmentUrl: '', recurringId: '' };
@@ -22,11 +22,20 @@ export async function saveEmi(data: Partial<Emi>) {
   return e;
 }
 
+/**
+ * Deletes the EMI with its purchase and the payments made for it. When it was the person's last EMI, the payments
+ * recorded for the person go too (they were for this EMI): otherwise they'd linger with no EMI to belong to.
+ */
 export async function deleteEmi(e: Emi) {
-  const txs = (await table<Transaction>('transactions').toArray()).filter((t) => !t.deleted && t.refType === 'emi' && t.refId === e.id);
+  const all = (await table<Transaction>('transactions').toArray()).filter((t) => !t.deleted);
+  const who = e.forWhom.trim() ? partyKey(e.forWhom) : '';
+  const othersForWho = who && (await table<Emi>('emis').toArray()).some((x) => !x.deleted && x.id !== e.id && partyKey(x.forWhom) === who);
+  const txs = all.filter((t) => (t.refType === 'emi' && t.refId === e.id)
+    || (who && !othersForWho && isEmiPayment(t) && t.refType === 'emi_party' && partyKey(t.refId || t.payee) === who));
   await softDelete('emis', e.id);
   for (const t of txs) await softDelete('transactions', t.id);
-  return async () => { await restore('emis', e.id); for (const t of txs) await restore('transactions', t.id); };
+  const undo = async () => { await restore('emis', e.id); for (const t of txs) await restore('transactions', t.id); };
+  return { undo, payments: txs.filter(isEmiPayment).length };
 }
 
 export const settleEmi = (e: Emi, date: string) => upsert<Emi>('emis', { id: e.id, status: 'settled', settledDate: date });

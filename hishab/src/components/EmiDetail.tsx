@@ -33,8 +33,8 @@ export function EmiDetail({ id, onClose, onEdit, onPay }: { id: string | null; o
   };
 
   async function remove() {
-    const undo = await deleteEmi(e);
-    toast({ message: 'EMI deleted', action: { label: 'Undo', run: () => void undo() } });
+    const { undo, payments } = await deleteEmi(e);
+    toast({ message: payments ? `EMI and ${payments} payment${payments > 1 ? 's' : ''} deleted` : 'EMI deleted', action: { label: 'Undo', run: () => void undo() } });
     onClose();
   }
 

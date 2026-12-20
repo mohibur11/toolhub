@@ -60,6 +60,33 @@ export function dueBy(e: Emi, asOf: string) {
 
 export const partyKey = (name: string) => name.trim().toLowerCase();
 
+/** An EMI payment from someone: refType 'emi' (for one EMI, refId = EMI id) or 'emi_party' (refId = their name). */
+export const isEmiPayment = (t: Transaction) => t.type === 'loan_in' && (t.refType === 'emi' || t.refType === 'emi_party');
+/** Whose payment it is: the EMI's person, or the name it was recorded under (also when its EMI is gone). */
+export const paymentPartyName = (t: Transaction, emiById: Map<string, Emi>) =>
+  (t.refType === 'emi' ? emiById.get(t.refId)?.forWhom : t.refId) || t.payee || '';
+
+export interface OrphanPayments { key: string; name: string; total: number; payments: Transaction[] }
+/**
+ * Payments from someone with no EMI left here (their EMI was deleted). They still count in the account they went into,
+ * so they're shown on the EMI page to be re-linked (add the person's EMI again) or deleted.
+ */
+export function orphanEmiPayments(emis: Emi[], txs: Transaction[]): OrphanPayments[] {
+  const byId = new Map(emis.map((e) => [e.id, e]));
+  const people = new Set(emis.filter((e) => e.forWhom.trim()).map((e) => partyKey(e.forWhom)));
+  const out = new Map<string, OrphanPayments>();
+  for (const t of txs) {
+    if (t.deleted || !isEmiPayment(t)) continue;
+    const name = paymentPartyName(t, byId).trim() || 'Someone';
+    const k = partyKey(name);
+    if (people.has(k)) continue;
+    const o = out.get(k) ?? { key: k, name, total: 0, payments: [] };
+    o.total += Number(t.amount) || 0; o.payments.push(t);
+    out.set(k, o);
+  }
+  return [...out.values()].map((o) => ({ ...o, payments: o.payments.sort((a, b) => b.date.localeCompare(a.date)) }));
+}
+
 export interface EmiPosition {
   emi: Emi; total: number; paid: number; outstanding: number; dueSoFar: number;
   /** positive = behind (owes more than due so far), negative = paid ahead */
@@ -94,7 +121,7 @@ export function emiPositions(emis: Emi[], txs: Transaction[], asOf: string) {
     parties.set(k, p);
   }
   // payments up to asOf, oldest first
-  const pays = txs.filter((t) => t.type === 'loan_in' && (t.refType === 'emi' || t.refType === 'emi_party') && t.date <= asOf)
+  const pays = txs.filter((t) => isEmiPayment(t) && t.date <= asOf)
     .sort((a, b) => a.date.localeCompare(b.date) || a.createdAt.localeCompare(b.createdAt));
   for (const p of parties.values()) p.emis.sort((a, b) => a.emi.purchaseDate.localeCompare(b.emi.purchaseDate) || a.emi.createdAt.localeCompare(b.emi.createdAt));
 
@@ -106,7 +133,8 @@ export function emiPositions(emis: Emi[], txs: Transaction[], asOf: string) {
   };
   for (const tx of pays) {
     const target = tx.refType === 'emi' ? byEmi.get(tx.refId) : undefined;
-    const party = parties.get(partyKey(target ? target.emi.forWhom : tx.refId || tx.payee));
+    // a payment for an EMI that's gone still counts for its person, if they have other EMIs
+    const party = parties.get(partyKey(target ? target.emi.forWhom : tx.refType === 'emi' ? tx.payee : tx.refId || tx.payee));
     if (!party) continue;
     party.payments.push(tx);
     let left = Number(tx.amount) || 0;

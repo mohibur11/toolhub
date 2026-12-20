@@ -3,7 +3,7 @@ import { useRows } from './repo';
 import { today } from './format';
 import { computeHoldings, qtyAt, tradeCash, type Holding } from './invest';
 import { depositedBy, valueAt } from './fixed';
-import { emiPositions } from './emi';
+import { emiPositions, orphanEmiPayments } from './emi';
 import type { Account, Category, Dividend, Emi, FixedIncome, FixedPayout, Instrument, Loan, Price, Trade, Transaction } from './schema';
 
 export interface LoanSummary { given: number; returned: number; outstanding: number; interest: number; entries: Transaction[] }
@@ -129,6 +129,7 @@ export function useFinance() {
       holdings, held, stocksValue, stocksCost, fixed, payouts: payouts ?? [], fixedValue,
       investments: stocksValue + fixedValue,
       emis, emiByEmi: allEmi.byEmi, emiParties: allEmi.parties, emiReceivable: todaySnap.emiReceivable,
+      emiOrphans: orphanEmiPayments(emis, txs),
       netWorth,
       accountById: new Map(acc.map((a) => [a.id, a])),
       categoryById: new Map(cats.map((c) => [c.id, c])),

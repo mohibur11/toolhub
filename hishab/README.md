@@ -27,7 +27,9 @@ Live (once published): `https://mohibur11.github.io/toolhub/tools/hishab/`
 - **Reports:** net worth over time, money in vs out, spending by category, passive income, each with a table view
 - **EMI on credit cards:** your own and ones relatives use; monthly schedule, what's billed this month, early settlement;
   for relatives: they pay you any amount on any day (for one EMI or spread oldest-first) into any account, or straight
-  into the card; each installment shows paid / part paid / not paid yet; due-so-far vs paid, behind/ahead, WhatsApp reminder
+  into the card; each installment shows paid / part paid / not paid yet; due-so-far vs paid, behind/ahead, WhatsApp reminder.
+  Deleting someone's last EMI deletes their payments too (Undo brings all back); payments left without an EMI (from
+  older versions) show on the EMI page, to add the EMI again (they re-link by name) or delete them
 - **Credit card limits:** set each card's limit; Accounts shows used vs available with a bar, and expense / EMI forms warn
   before you go over it
 - **Budgets** per category per month, and **repeating entries** (salary, rent, bills, DPS) that post on their own
