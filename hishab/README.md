@@ -16,6 +16,10 @@ Live (once published): `https://mohibur11.github.io/toolhub/tools/hishab/`
   a + button helps on phone keypads without a space key
 - Sign-in, auto-created sheet, offline use with background sync, dark mode, JSON backup, CSV export
 - Accounts, expenses / income / transfers, dashboard
+- **Categories & tags:** add, edit (icon, colour), hide or delete your own categories (also straight from the entry
+  form); each entry has one category and any number of tags (`Family, Trip`, kept by name in the sheet's `tags`
+  column); create, rename or delete tags everywhere at once. Activity filters by category, tag or both, with the
+  total spent / received for the month or all time
 - **Loans & lent money:** who owes you, whom you owe, repayments, interest, due dates, WhatsApp reminders
 - **Shares (DSE/CSE):** buy / sell / IPO / right, average cost with commission, realised and unrealised profit and loss,
   cash and stock (bonus) dividends with tax at source, sector split

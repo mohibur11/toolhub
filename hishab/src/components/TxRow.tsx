@@ -4,6 +4,7 @@ import { money, dayLabel } from '@/lib/format';
 import { usePrefs } from '@/state/prefs';
 import type { Account, Category, Loan, Transaction } from '@/lib/schema';
 import { txLoanLabel } from '@/lib/loans';
+import { parseTags } from '@/lib/tags';
 
 export function TxRow({ t, account, toAccount, category, loan, onClick, showDate }: { t: Transaction; account?: Account; toAccount?: Account; category?: Category; loan?: Loan; onClick(): void; showDate?: boolean }) {
   const { hide } = usePrefs();
@@ -12,7 +13,8 @@ export function TxRow({ t, account, toAccount, category, loan, onClick, showDate
   const inflow = t.type === 'income' || t.type === 'loan_in';
   const isEmi = t.refType === 'emi' || t.refType === 'emi_party';
   const title = isEmi ? (t.type === 'loan_in' ? `EMI payment · ${t.payee}` : t.type === 'loan_out' ? `EMI for ${t.payee}` : category?.name ?? 'EMI') : isLoan || (t.refType === 'loan' && !category) ? txLoanLabel(t, loan) : isTransfer ? `${account?.name ?? '?'} → ${toAccount?.name ?? '?'}` : category?.name ?? 'Uncategorised';
-  const sub = [showDate ? dayLabel(t.date) : '', isLoan ? '' : t.payee, isLoan && t.note === title ? '' : isEmi && t.type === 'loan_in' ? '' : t.note].filter(Boolean).join(' · ') || (isTransfer ? 'Transfer' : isEmi ? 'EMI' : isLoan ? 'Loan' : '');
+  const tagText = parseTags(t.tags).map((x) => `#${x}`).join(' ');
+  const sub = [showDate ? dayLabel(t.date) : '', isLoan ? '' : t.payee, isLoan && t.note === title ? '' : isEmi && t.type === 'loan_in' ? '' : t.note, tagText].filter(Boolean).join(' · ') || (isTransfer ? 'Transfer' : isEmi ? 'EMI' : isLoan ? 'Loan' : '');
   return (
     <motion.button layout whileTap={{ scale: 0.99 }} onClick={onClick}
       className="flex w-full items-center gap-3 rounded-xl px-2 py-2.5 text-left transition hover:bg-slate-50 dark:hover:bg-slate-800/60">

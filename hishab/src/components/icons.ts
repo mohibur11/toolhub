@@ -3,6 +3,8 @@ import {
   ShoppingBasket, UtensilsCrossed, Home, Zap, Flame, Droplets, Wifi, Car, HeartPulse, GraduationCap,
   ShoppingBag, Users, Sparkles, Moon, HandHeart, Clapperboard, Scissors, Plane, Repeat, Receipt, Gift,
   Briefcase, BadgePlus, Store, Laptop, Building2, Percent, TrendingUp, Undo2, ArrowLeftRight, Inbox, Tag,
+  Coffee, Shirt, Baby, PawPrint, Dumbbell, Fuel, Bus, BookOpen, Wrench, Pill, Music, Gamepad2, Phone, Tv, Bike,
+  Fish, Apple, Cake, Hotel, Ticket, Shield, Heart, Star,
   type LucideIcon,
 } from 'lucide-react';
 
@@ -11,7 +13,17 @@ const MAP: Record<string, LucideIcon> = {
   ShoppingBasket, UtensilsCrossed, Home, Zap, Flame, Droplets, Wifi, Car, HeartPulse, GraduationCap,
   ShoppingBag, Users, Sparkles, Moon, HandHeart, Clapperboard, Scissors, Plane, Repeat, Receipt, Gift,
   Briefcase, BadgePlus, Store, Laptop, Building2, Percent, TrendingUp, Undo2, ArrowLeftRight, Inbox, Tag,
+  Coffee, Shirt, Baby, PawPrint, Dumbbell, Fuel, Bus, BookOpen, Wrench, Pill, Music, Gamepad2, Phone, Tv, Bike,
+  Fish, Apple, Cake, Hotel, Ticket, Shield, Heart, Star,
 };
+
+/** Icons offered for categories (names as stored in the sheet). */
+export const CATEGORY_ICONS = [
+  'Tag', 'ShoppingBasket', 'UtensilsCrossed', 'Coffee', 'Fish', 'Apple', 'Cake', 'Home', 'Zap', 'Flame', 'Droplets', 'Wifi', 'Phone', 'Tv',
+  'Car', 'Bus', 'Bike', 'Fuel', 'Plane', 'Hotel', 'Ticket', 'HeartPulse', 'Pill', 'Dumbbell', 'GraduationCap', 'BookOpen', 'Baby', 'PawPrint',
+  'ShoppingBag', 'Shirt', 'Scissors', 'Sparkles', 'Gift', 'HandHeart', 'Moon', 'Users', 'Heart', 'Clapperboard', 'Music', 'Gamepad2',
+  'Wrench', 'Shield', 'Receipt', 'Repeat', 'Briefcase', 'Laptop', 'Store', 'Building2', 'Percent', 'TrendingUp', 'BadgePlus', 'Star', 'CircleEllipsis',
+];
 
 export const iconFor = (name: string): LucideIcon => MAP[name] ?? Tag;
 

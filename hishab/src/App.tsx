@@ -13,6 +13,7 @@ import Reports from './pages/Reports';
 import Budgets from './pages/Budgets';
 import RecurringPage from './pages/RecurringPage';
 import EmiPage from './pages/EmiPage';
+import Categories from './pages/Categories';
 
 export default function App() {
   const { phase } = useAuth();
@@ -31,6 +32,7 @@ export default function App() {
           <Route path="reports" element={<Reports />} />
           <Route path="budgets" element={<Budgets />} />
           <Route path="recurring" element={<RecurringPage />} />
+          <Route path="categories" element={<Categories />} />
           <Route path="settings" element={<Settings />} />
           <Route path="*" element={<Navigate to="/" replace />} />
         </Route>

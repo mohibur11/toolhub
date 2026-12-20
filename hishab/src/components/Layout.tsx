@@ -1,7 +1,7 @@
 import { createContext, useCallback, useContext, useEffect, useState, type ReactNode } from 'react';
 import { NavLink, Outlet, useLocation, Link, useNavigate } from 'react-router-dom';
 import { motion } from 'framer-motion';
-import { LayoutDashboard, ArrowLeftRight, Wallet, LineChart, PieChart, Settings, Plus, Eye, EyeOff, HandCoins, LayoutGrid, Target, Repeat, CreditCard } from 'lucide-react';
+import { LayoutDashboard, ArrowLeftRight, Wallet, LineChart, PieChart, Settings, Plus, Eye, EyeOff, HandCoins, LayoutGrid, Target, Repeat, CreditCard, Tags } from 'lucide-react';
 import { runRecurring } from '@/lib/recurring';
 import { useToast } from './toast';
 import { TransactionForm } from './TransactionForm';
@@ -26,6 +26,7 @@ const NAV = [
   { to: '/reports', label: 'Reports', icon: PieChart },
   { to: '/budgets', label: 'Budgets', icon: Target },
   { to: '/recurring', label: 'Repeating', icon: Repeat },
+  { to: '/categories', label: 'Categories', icon: Tags },
   { to: '/settings', label: 'Settings', icon: Settings },
 ];
 const MOBILE = [NAV[0], NAV[1], NAV[2]];

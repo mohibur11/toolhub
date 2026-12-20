@@ -9,11 +9,17 @@ import { parseAmount, today, money, isSum, evalAmount } from '@/lib/format';
 import type { Transaction, TxType } from '@/lib/schema';
 import { cardUse, isOutflow } from '@/lib/cards';
 import { LimitHint } from './CardLimit';
+import { TagInput } from './TagInput';
+import { COLORS } from './icons';
+import { joinTags, parseTags, tagList, useCreatedTags } from '@/lib/tags';
+import { saveCategory } from '@/lib/categories';
 
 const LAST = 'hishab.lastTx';
 
 export function TransactionForm({ open, onClose, editing, defaultType = 'expense' }: { open: boolean; onClose(): void; editing?: Transaction | null; defaultType?: TxType }) {
-  const { accounts, categories, balances } = useFinance();
+  const { accounts, categories, balances, transactions } = useFinance();
+  const createdTags = useCreatedTags();
+  const knownTags = useMemo(() => tagList(transactions, createdTags), [transactions, createdTags]);
   const toast = useToast();
   const amountRef = useRef<HTMLInputElement>(null);
   const active = accounts.filter((a) => !a.archived);
@@ -26,6 +32,8 @@ export function TransactionForm({ open, onClose, editing, defaultType = 'expense
   const [date, setDate] = useState(today());
   const [payee, setPayee] = useState('');
   const [note, setNote] = useState('');
+  const [tags, setTags] = useState<string[]>([]);
+  const [newCat, setNewCat] = useState<string | null>(null);
   const [err, setErr] = useState('');
 
   useEffect(() => {
@@ -35,14 +43,14 @@ export function TransactionForm({ open, onClose, editing, defaultType = 'expense
     if (editing) {
       setType(editing.type); setAmount(String(editing.amount)); setAccountId(editing.accountId);
       setToAccountId(editing.toAccountId); setCategoryId(editing.categoryId); setDate(editing.date);
-      setPayee(editing.payee); setNote(editing.note);
+      setPayee(editing.payee); setNote(editing.note); setTags(parseTags(editing.tags));
     } else {
-      setType(defaultType); setAmount(''); setDate(today()); setPayee(''); setNote('');
+      setType(defaultType); setAmount(''); setDate(today()); setPayee(''); setNote(''); setTags([]);
       setAccountId(last.accountId && active.some((a) => a.id === last.accountId) ? last.accountId : active[0]?.id ?? '');
       setToAccountId('');
       setCategoryId(last[`cat_${defaultType}`] ?? '');
     }
-    setErr('');
+    setErr(''); setNewCat(null);
     setTimeout(() => amountRef.current?.focus(), 250);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open, editing]);
@@ -60,7 +68,7 @@ export function TransactionForm({ open, onClose, editing, defaultType = 'expense
       type, amount: amt, accountId, toAccountId: type === 'transfer' ? toAccountId : '',
       categoryId: type === 'transfer' ? '' : categoryId, date, payee: payee.trim(),
       note: isSum(amount) && !note.includes(amount.trim()) ? [note.trim(), `(${amount.trim().replace(/\s*\+\s*$/, '')})`].filter(Boolean).join(' ') : note.trim(),
-      tags: editing?.tags ?? '', attachmentUrl: editing?.attachmentUrl ?? '', recurringId: editing?.recurringId ?? '',
+      tags: joinTags(tags), attachmentUrl: editing?.attachmentUrl ?? '', recurringId: editing?.recurringId ?? '',
       refType: editing?.refType ?? '', refId: editing?.refId ?? '',
     });
     try {
@@ -69,6 +77,15 @@ export function TransactionForm({ open, onClose, editing, defaultType = 'expense
     } catch { /* ignore */ }
     toast({ message: editing ? 'Transaction updated' : `${type === 'expense' ? 'Expense' : type === 'income' ? 'Income' : 'Transfer'} of ${money(amt)} saved` });
     onClose();
+  }
+
+  /** Quick add from the category grid: name only (icon and colour can be changed under Categories & tags). */
+  async function addCategory() {
+    if (type === 'transfer' || newCat === null) return;
+    const r = await saveCategory({ name: newCat, kind: type === 'income' ? 'income' : 'expense', icon: 'Tag', color: COLORS[(cats.length * 5) % COLORS.length] });
+    if (typeof r === 'string') return setErr(r);
+    setErr(''); setNewCat(null); setCategoryId(r.id);
+    toast({ message: `Category ${r.name} added` });
   }
 
   async function remove() {
@@ -148,7 +165,19 @@ export function TransactionForm({ open, onClose, editing, defaultType = 'expense
                   <span className="line-clamp-2 text-slate-600 dark:text-slate-300">{c.name}</span>
                 </motion.button>
               ))}
+              <button type="button" onClick={() => setNewCat('')} aria-label="New category"
+                className="flex flex-col items-center gap-1.5 rounded-2xl p-2 text-center text-[11px] leading-tight text-slate-500 transition hover:bg-slate-50 dark:hover:bg-slate-800">
+                <span className="flex h-9 w-9 items-center justify-center rounded-xl border border-dashed border-slate-300 dark:border-slate-600"><Plus size={16} /></span>
+                <span>New</span>
+              </button>
             </div>
+            {newCat !== null && (
+              <div className="mt-2 flex gap-2">
+                <Input autoFocus aria-label="New category name" value={newCat} onChange={(e) => setNewCat(e.target.value)} placeholder={`New ${type} category`}
+                  onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); void addCategory(); } else if (e.key === 'Escape') { e.stopPropagation(); setNewCat(null); } }} />
+                <Button type="button" onClick={() => void addCategory()}>Add</Button>
+              </div>
+            )}
           </div>
         )}
 
@@ -180,6 +209,7 @@ export function TransactionForm({ open, onClose, editing, defaultType = 'expense
           <Field label={type === 'income' ? 'From (payer)' : 'Payee'}><Input value={payee} onChange={(e) => setPayee(e.target.value)} placeholder="Optional" /></Field>
         </div>
         <Field label="Note"><Input value={note} onChange={(e) => setNote(e.target.value)} placeholder="What was it for?" /></Field>
+        <TagInput value={tags} onChange={setTags} known={knownTags} />
 
         {err && <p className="text-sm font-medium text-rose-600">{err}</p>}
         <button type="submit" className="hidden" />

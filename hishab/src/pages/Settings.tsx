@@ -1,5 +1,6 @@
 import { useState } from 'react';
-import { ExternalLink, Download, LogOut, RefreshCw, Monitor, Sun, Moon } from 'lucide-react';
+import { ExternalLink, Download, LogOut, RefreshCw, Monitor, Sun, Moon, Tags, ChevronRight } from 'lucide-react';
+import { Link } from 'react-router-dom';
 import { useAuth } from '@/state/auth';
 import { usePrefs, type Theme } from '@/state/prefs';
 import { useSyncState, syncNow } from '@/lib/sync';
@@ -62,6 +63,14 @@ export default function Settings() {
         </Card>
       )}
 
+      <Link to="/categories" className="block">
+        <Card className="flex items-center gap-3 transition hover:shadow-md">
+          <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-brand-50 text-brand-700 dark:bg-brand-500/15 dark:text-brand-300"><Tags size={18} /></span>
+          <div className="min-w-0 flex-1"><h2 className="font-semibold">Categories & tags</h2><p className="text-sm text-slate-500">Add, rename or hide categories; create, rename or delete tags</p></div>
+          <ChevronRight size={18} className="text-slate-400" />
+        </Card>
+      </Link>
+
       <Card className="space-y-4">
         <h2 className="font-semibold">Appearance</h2>
         <Segmented<Theme> value={theme} onChange={setTheme} options={[{ value: 'system', label: 'Auto' }, { value: 'light', label: 'Light' }, { value: 'dark', label: 'Dark' }]} />
@@ -80,7 +89,7 @@ export default function Settings() {
 
       <Button variant="danger" className="w-full" onClick={() => setConfirm(true)}><LogOut size={16} /> {local ? 'Leave guest mode' : 'Sign out'}</Button>
       <p className="flex justify-center gap-3 text-center text-xs text-slate-400">
-        <span>Hishab v0.8.2</span>·<a href="./privacy.html" className="hover:text-brand-600">Privacy</a>
+        <span>Hishab v0.9</span>·<a href="./privacy.html" className="hover:text-brand-600">Privacy</a>
         {IN_TOOLHUB && <>·<a href={TOOLHUB_URL} className="hover:text-brand-600">All tools</a></>}
       </p>
 
