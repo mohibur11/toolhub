@@ -302,9 +302,10 @@ function DseLine({ dse }: { dse: DseState }) {
   switch (dse.status) {
     case 'off': return <span className="text-slate-500">Prices you typed</span>;
     case 'old-helper': return <span className="font-medium text-amber-600 dark:text-amber-400" title="Paste the new apps-script/TokenBroker.gs and deploy a new version (README, Part D)">Update the Hishab helper to get DSE prices</span>;
+    case 'not-set-up': return <span className="font-medium text-amber-600 dark:text-amber-400" title="In the helper script, run setupDse once (README, Part D, D8)">DSE prices: run setupDse in the helper once</span>;
     case 'loading': return <span className="text-slate-500">Getting DSE prices…</span>;
     case 'error': return <span className="text-amber-600 dark:text-amber-400" title={dse.error}>DSE unavailable{dse.at ? ` · prices from ${timeAgo(dse.at)}` : ''}</span>;
-    case 'ok': return <span className="text-slate-500">{dse.isOpen ? `DSE live · ${timeAgo(dse.at)}` : `DSE${when ? ` · ${when}` : ''}`}</span>;
+    case 'ok': return <span className="text-slate-500">{dse.isOpen ? `DSE live · ${timeAgo(dse.asOf || dse.at)}` : `DSE${when ? ` · ${when}` : ''}`}</span>;
     default: return <span className="text-slate-500">DSE prices</span>;
   }
 }

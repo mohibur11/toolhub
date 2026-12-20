@@ -5,8 +5,9 @@ import { upsert } from './repo';
 import type { Instrument, Price } from './schema';
 
 /* Share prices from DSE, through the Apps Script helper (browsers can't read DSE's site directly).
- * The helper reads the data feed behind DSE's own "Latest share price" page: not an official API,
- * so everything here fails soft: the last saved prices stay, and typed prices always work. */
+ * A timer in the helper copies DSE's published price file (quotes.txt) into a sheet every 10 minutes
+ * while DSE trades; Hishab reads that copy. Everything here fails soft: the last saved prices stay,
+ * and typed prices always work. */
 
 export interface DseAnswer {
   source: 'dse'; count: number; fetchedAt: string; tradeTime: string; previousDate: string;
@@ -16,13 +17,15 @@ export interface DseAnswer {
   error?: string; error_description?: string;
 }
 
-export type DseStatus = 'off' | 'idle' | 'loading' | 'ok' | 'error' | 'old-helper';
+export type DseStatus = 'off' | 'idle' | 'loading' | 'ok' | 'error' | 'old-helper' | 'not-set-up';
 export interface DseState {
   status: DseStatus;
   /** when Hishab last got an answer (ms) */
   at: number;
   /** when Hishab last asked, answer or not (ms): failures wait as long as successes */
   tried: number;
+  /** when the helper last fetched DSE (ms): how fresh the prices are */
+  asOf: number;
   tradeTime: string;
   isOpen: boolean;
   /** symbol → price used and yesterday's close, for "today" change */
@@ -33,7 +36,7 @@ export interface DseState {
 }
 
 const KEY = 'hishab.dse';
-const blank: DseState = { status: TOKEN_HELPER_URL ? 'idle' : 'off', at: 0, tried: 0, tradeTime: '', isOpen: false, quotes: {}, missing: [], error: '' };
+const blank: DseState = { status: TOKEN_HELPER_URL ? 'idle' : 'off', at: 0, tried: 0, asOf: 0, tradeTime: '', isOpen: false, quotes: {}, missing: [], error: '' };
 let state: DseState = load();
 const subs = new Set<() => void>();
 function load(): DseState {
@@ -114,6 +117,7 @@ async function run({ force = false }: { force?: boolean }) {
     return;
   }
   if (a.error === 'unknown_action') { set({ status: 'old-helper', error: '' }); return; }
+  if (a.error === 'dse_not_set_up') { set({ status: 'not-set-up', error: '' }); return; }
   if (a.error || !a.prices || !a.session) { set({ status: 'error', error: a.error_description || a.error || 'DSE prices unavailable' }); return; }
   lastAnswer = a;
   try { localStorage.setItem(ANSWER_KEY, JSON.stringify(a)); } catch { /* ignore */ }
@@ -142,5 +146,5 @@ async function apply(a: DseAnswer, instruments: Instrument[], tried: number, at 
     const sector = DSE_SECTORS[q[3]];
     if (!ins.sector && sector) await upsert<Instrument>('instruments', { id: ins.id, sector });
   }
-  set({ status, at, tried, tradeTime: a.tradeTime, isOpen: a.session.isOpen, quotes, missing, ...(status === 'ok' ? { error: '' } : {}) });
+  set({ status, at, tried, asOf: Date.parse(a.fetchedAt) || at, tradeTime: a.tradeTime, isOpen: a.session.isOpen, quotes, missing, ...(status === 'ok' ? { error: '' } : {}) });
 }

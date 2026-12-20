@@ -19,9 +19,9 @@ Live (once published): `https://mohibur11.github.io/toolhub/tools/hishab/`
 - **Loans & lent money:** who owes you, whom you owe, repayments, interest, due dates, WhatsApp reminders
 - **Shares (DSE/CSE):** buy / sell / IPO / right, average cost with commission, realised and unrealised profit and loss,
   cash and stock (bonus) dividends with tax at source, sector split
-- **DSE prices by themselves:** every 5 minutes while DSE trades (hourly otherwise) through the helper (Part D);
-  the official close after the bell; today's change per share; each day's price saved, so net worth over time uses real
-  prices. A price you type wins for that day. Shares DSE doesn't list (CSE-only) keep typed prices
+- **DSE prices by themselves:** the helper copies DSE's price file into a sheet every 10 minutes while DSE trades
+  (Part D, D8) and Hishab picks it up; the close after the bell; today's change per share; each day's price saved, so
+  net worth over time uses real prices. A price you type wins for that day. Shares DSE doesn't list keep typed prices
 - **Sanchayapatra, Sukuk, bonds, FDR, DPS:** profit schedule, "mark received" (posts the income), maturity and encashment,
   next-90-days view
 - **Reports:** net worth over time, money in vs out, spending by category, passive income, each with a table view
@@ -313,16 +313,22 @@ straight to your data and syncs silently, even after days closed.
 
 *Changing the script later:* **Deploy → Manage deployments → ✏️ → Version: New version → Deploy** keeps the same URL.
 
-**D8. DSE share prices (same helper, v2).** Browsers can't read DSE's website from another site, so the helper fetches
-prices for Hishab: it reads `https://www.dse.com.bd/api/live/snapshot` (the data feed behind DSE's own "Latest share
-price" page), keeps it a few minutes in the script's cache (so DSE sees at most one request per 3 minutes while trading,
-15 otherwise, however many devices ask), and returns code → last trade, close, yesterday's close, sector.
-To turn it on with an older helper: open the script, replace all its code with **`apps-script/TokenBroker.gs`**, Save, then
-*Deploy → Manage deployments → ✏️ → Version: New version → Deploy*. No new settings or permissions. Opening the web app
-URL should now show `"version":2`.
-This is not an official DSE API. DSE's robots.txt asks automated tools to stay off `/api`, and its terms treat trade data
-as DSE's material: Hishab uses it only to value your own holdings, never republishes it, and if DSE changes or blocks the
-feed, Hishab says "DSE unavailable" and keeps the last prices; typed prices always work.
+**D8. DSE share prices (same helper, v3).** DSE's new website refuses programs (403), and browsers can't read DSE
+from another site, so the helper keeps a copy of DSE's published price file (`old.dsebd.org/datafile/quotes.txt`)
+in a sheet in your Drive, **"Hishab — DSE prices"**: tab *Latest* (refreshed every 10 minutes while DSE trades,
+Sun–Thu 09:50–14:50 Dhaka, every 2 hours otherwise), tab *Previous* (the last trading day's closing prices, for
+today's change) and tab *Daily* (every trading day's closing prices, kept as history). Hishab reads that copy
+through the helper. DSE sees about 40 small requests a day however many devices you use.
+1. Open the script, replace all its code with **`apps-script/TokenBroker.gs`**, Save.
+2. In the toolbar pick the function **`setupDse`** and click **Run** ▶. Google asks for two more permissions
+   (see, edit, create and delete your spreadsheets: for the price sheet; run when you're not present: for the timer):
+   **Review permissions** → your account → **Advanced** → **Go to Hishab token helper (unsafe)** → **Allow**.
+   The log shows the new sheet's link. Running it again is safe (one timer, same sheet).
+3. *Deploy → Manage deployments → ✏️ → Version: New version → Deploy* (same URL). The web app URL now shows
+   `"version":3` and `"dse":{"setUp":true,…}`.
+The price file holds the last trade while DSE trades and the close after it, with no sectors: share sectors stay as you
+set them. If DSE stops publishing the file, the helper notes the error (shown by the web app URL), Hishab says
+"DSE unavailable" and keeps the last prices; typed prices always work.
 *Without the helper,* Hishab still works: it never opens Google by itself, and the sync chip shows "Tap to reconnect"
 when access runs out.
 
@@ -383,7 +389,7 @@ src/
   lib/repo.ts       upsert / soft delete / live queries
   lib/google.ts     Google sign-in; silent renewal through the token helper
   lib/dse.ts        DSE prices through the helper: when to ask, which price counts, saving them
-apps-script/TokenBroker.gs  the helper: sign-in renewal + DSE prices (Part D)
+apps-script/TokenBroker.gs  the helper: sign-in renewal + DSE price copy (Part D)
   lib/config.ts     client ID from js/hishab-config.js or .env
   lib/finance.ts    balances, net worth, month totals, loan summaries
   lib/loans.ts      lend / borrow / repay logic, reminders
