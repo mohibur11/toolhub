@@ -18,7 +18,10 @@ Live (once published): `https://mohibur11.github.io/toolhub/tools/hishab/`
 - Accounts, expenses / income / transfers, dashboard
 - **Loans & lent money:** who owes you, whom you owe, repayments, interest, due dates, WhatsApp reminders
 - **Shares (DSE/CSE):** buy / sell / IPO / right, average cost with commission, realised and unrealised profit and loss,
-  price updates, cash and stock (bonus) dividends with tax at source, sector split
+  cash and stock (bonus) dividends with tax at source, sector split
+- **DSE prices by themselves:** every 5 minutes while DSE trades (hourly otherwise) through the helper (Part D);
+  the official close after the bell; today's change per share; each day's price saved, so net worth over time uses real
+  prices. A price you type wins for that day. Shares DSE doesn't list (CSE-only) keep typed prices
 - **Sanchayapatra, Sukuk, bonds, FDR, DPS:** profit schedule, "mark received" (posts the income), maturity and encashment,
   next-90-days view
 - **Reports:** net worth over time, money in vs out, spending by category, passive income, each with a table view
@@ -309,6 +312,17 @@ to allow access again; that's what sets up the background renewal for that devic
 straight to your data and syncs silently, even after days closed.
 
 *Changing the script later:* **Deploy → Manage deployments → ✏️ → Version: New version → Deploy** keeps the same URL.
+
+**D8. DSE share prices (same helper, v2).** Browsers can't read DSE's website from another site, so the helper fetches
+prices for Hishab: it reads `https://www.dse.com.bd/api/live/snapshot` (the data feed behind DSE's own "Latest share
+price" page), keeps it a few minutes in the script's cache (so DSE sees at most one request per 3 minutes while trading,
+15 otherwise, however many devices ask), and returns code → last trade, close, yesterday's close, sector.
+To turn it on with an older helper: open the script, replace all its code with **`apps-script/TokenBroker.gs`**, Save, then
+*Deploy → Manage deployments → ✏️ → Version: New version → Deploy*. No new settings or permissions. Opening the web app
+URL should now show `"version":2`.
+This is not an official DSE API. DSE's robots.txt asks automated tools to stay off `/api`, and its terms treat trade data
+as DSE's material: Hishab uses it only to value your own holdings, never republishes it, and if DSE changes or blocks the
+feed, Hishab says "DSE unavailable" and keeps the last prices; typed prices always work.
 *Without the helper,* Hishab still works: it never opens Google by itself, and the sync chip shows "Tap to reconnect"
 when access runs out.
 
@@ -368,7 +382,8 @@ src/
   lib/db.ts         IndexedDB (Dexie), one database per Google account
   lib/repo.ts       upsert / soft delete / live queries
   lib/google.ts     Google sign-in; silent renewal through the token helper
-apps-script/TokenBroker.gs  the token helper (Part D)
+  lib/dse.ts        DSE prices through the helper: when to ask, which price counts, saving them
+apps-script/TokenBroker.gs  the helper: sign-in renewal + DSE prices (Part D)
   lib/config.ts     client ID from js/hishab-config.js or .env
   lib/finance.ts    balances, net worth, month totals, loan summaries
   lib/loans.ts      lend / borrow / repay logic, reminders

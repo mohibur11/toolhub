@@ -89,7 +89,7 @@ export function qtyAt(instrumentId: string, date: string, trades: Trade[], divid
   return Math.max(0, q);
 }
 
-export const SECTORS = ['Bank', 'NBFI', 'Insurance', 'Pharmaceuticals', 'Fuel & Power', 'Telecom', 'Engineering', 'Food & Allied', 'Textile', 'Cement', 'Ceramics', 'IT', 'Tannery', 'Paper', 'Services & Real Estate', 'Travel & Leisure', 'Miscellaneous', 'Mutual Fund', 'Bond'];
+export const SECTORS = ['Bank', 'NBFI', 'Insurance', 'Pharmaceuticals', 'Fuel & Power', 'Telecom', 'Engineering', 'Food & Allied', 'Textile', 'Cement', 'Ceramics', 'IT', 'Tannery', 'Jute', 'Paper', 'Services & Real Estate', 'Travel & Leisure', 'Miscellaneous', 'Mutual Fund', 'Bond'];
 
 export const COMMISSION_KEY = 'hishab.commissionPct';
 export const DIV_TAX_KEY = 'hishab.dividendTaxPct';

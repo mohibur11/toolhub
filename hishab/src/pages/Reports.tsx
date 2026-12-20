@@ -1,6 +1,6 @@
 import { useMemo, useState, type ReactNode } from 'react';
 import { Download, Table2, BarChart3 } from 'lucide-react';
-import { useFinance, snapshot, stockCostAt, isPassive } from '@/lib/finance';
+import { useFinance, snapshot, stockValueAt, isPassive } from '@/lib/finance';
 import { lastMonths, monthEnd, shortMonth } from '@/lib/dates';
 import { money, monthKey, monthLabel, today } from '@/lib/format';
 import { usePrefs } from '@/state/prefs';
@@ -21,7 +21,7 @@ export default function Reports() {
     if (m === cur) return f.netWorth;
     const d = monthEnd(m);
     const s = snapshot(f.data, d);
-    return s.cashTotal + s.receivable - s.payable + s.emiReceivable + s.fixedValue + stockCostAt(f.trades, d);
+    return s.cashTotal + s.receivable - s.payable + s.emiReceivable + s.fixedValue + stockValueAt(f.trades, f.dividends, f.prices, d);
   }), [months, f, cur]);
 
   const flow = useMemo(() => {

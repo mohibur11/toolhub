@@ -92,7 +92,7 @@ export default function Dashboard() {
           {f.transactions.length === 0 ? (
             <EmptyState icon="Inbox" title="No transactions yet" text="Add your first expense or income — it takes three taps." action={<Button onClick={() => openTx()}><Plus size={16} /> Add transaction</Button>} />
           ) : (
-            f.transactions.slice(0, 7).map((t) => (
+            f.transactions.filter((t) => t.date <= today()).slice(0, 7).map((t) => (
               <TxRow key={t.id} t={t} account={f.accountById.get(t.accountId)} toAccount={f.accountById.get(t.toAccountId)} category={f.categoryById.get(t.categoryId)} loan={f.loanById.get(t.refId)} onClick={() => openTx(t)} showDate />
             ))
           )}

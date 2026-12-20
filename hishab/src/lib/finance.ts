@@ -1,7 +1,7 @@
 import { useMemo } from 'react';
 import { useRows } from './repo';
 import { today } from './format';
-import { computeHoldings, tradeCash, type Holding } from './invest';
+import { computeHoldings, qtyAt, tradeCash, type Holding } from './invest';
 import { depositedBy, valueAt } from './fixed';
 import { emiPositions } from './emi';
 import type { Account, Category, Dividend, Emi, FixedIncome, FixedPayout, Instrument, Loan, Price, Trade, Transaction } from './schema';
@@ -58,8 +58,17 @@ export function snapshot(d: FinanceData, date: string) {
   return { balances, loanSum, receivable, payable, cashTotal, fixedValue, emiReceivable, emiPos };
 }
 
-/** Cost basis of shares held at the end of `date` (history uses cost: past prices are rarely known). */
-export function stockCostAt(trades: Trade[], date: string) {
+/**
+ * Shares held at the end of `date`, valued at the latest price known on or before that day
+ * (DSE prices are saved daily); at cost for a share with no price yet.
+ */
+export function stockValueAt(trades: Trade[], dividends: Dividend[], prices: Price[], date: string) {
+  const last = new Map<string, Price>();
+  for (const p of prices) {
+    if (p.date > date) continue;
+    const c = last.get(p.instrumentId);
+    if (!c || p.date > c.date || (p.date === c.date && p.updatedAt > c.updatedAt)) last.set(p.instrumentId, p);
+  }
   const pos = new Map<string, { q: number; c: number }>();
   for (const t of trades.filter((x) => x.date <= date).sort((a, b) => a.date.localeCompare(b.date))) {
     const p = pos.get(t.instrumentId) ?? { q: 0, c: 0 };
@@ -67,8 +76,13 @@ export function stockCostAt(trades: Trade[], date: string) {
     else { p.q += t.qty; p.c += -tradeCash(t); }
     pos.set(t.instrumentId, p);
   }
-  let c = 0; for (const p of pos.values()) c += p.q > 0 ? p.c : 0;
-  return c;
+  let v = 0;
+  for (const [id, p] of pos) {
+    if (p.q <= 0) continue;
+    const lp = last.get(id);
+    v += lp ? qtyAt(id, date, trades, dividends) * lp.price : p.c;
+  }
+  return v;
 }
 
 export function useFinance() {
@@ -102,7 +116,8 @@ export function useFinance() {
     const stocksCost = held.reduce((s, h) => s + h.cost, 0);
     const fixedValue = todaySnap.fixedValue;
 
-    const todayEmi = todaySnap.emiPos;
+    // the EMI page lists every EMI, even one dated in the future; net worth counts one only from its purchase date
+    const allEmi = emiPositions(emis, txs, today());
     const netWorth = snap.cashTotal + snap.receivable - snap.payable + todaySnap.emiReceivable + stocksValue + fixedValue;
 
     return {
@@ -113,7 +128,7 @@ export function useFinance() {
       instruments: instruments ?? [], trades: trades ?? [], prices: prices ?? [], dividends: dividends ?? [],
       holdings, held, stocksValue, stocksCost, fixed, payouts: payouts ?? [], fixedValue,
       investments: stocksValue + fixedValue,
-      emis, emiByEmi: todayEmi.byEmi, emiParties: todayEmi.parties, emiReceivable: todaySnap.emiReceivable,
+      emis, emiByEmi: allEmi.byEmi, emiParties: allEmi.parties, emiReceivable: todaySnap.emiReceivable,
       netWorth,
       accountById: new Map(acc.map((a) => [a.id, a])),
       categoryById: new Map(cats.map((c) => [c.id, c])),

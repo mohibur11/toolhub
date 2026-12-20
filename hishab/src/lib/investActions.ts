@@ -25,7 +25,8 @@ export async function ensureInstrument(symbol: string, extra: Partial<Instrument
 export const saveTrade = (t: Partial<Trade>) => upsert<Trade>('trades', t);
 
 export async function savePrice(instrumentId: string, price: number, date: string) {
-  // one price per instrument per day: deterministic id keeps devices from duplicating
+  // one price per instrument per day: deterministic id keeps devices from duplicating.
+  // 'manual' wins over DSE for that day (see lib/dse.ts)
   return upsert<Price>('prices', { id: `px-${instrumentId}-${date}`, instrumentId, date, price, source: 'manual', deleted: false });
 }
 

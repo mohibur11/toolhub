@@ -80,7 +80,7 @@ export default function Settings() {
 
       <Button variant="danger" className="w-full" onClick={() => setConfirm(true)}><LogOut size={16} /> {local ? 'Leave guest mode' : 'Sign out'}</Button>
       <p className="flex justify-center gap-3 text-center text-xs text-slate-400">
-        <span>Hishab v0.7</span>·<a href="./privacy.html" className="hover:text-brand-600">Privacy</a>
+        <span>Hishab v0.8</span>·<a href="./privacy.html" className="hover:text-brand-600">Privacy</a>
         {IN_TOOLHUB && <>·<a href={TOOLHUB_URL} className="hover:text-brand-600">All tools</a></>}
       </p>
 

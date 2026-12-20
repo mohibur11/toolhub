@@ -1,10 +1,11 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { motion } from 'framer-motion';
-import { Plus, RefreshCw, TrendingUp, TrendingDown, CalendarClock } from 'lucide-react';
+import { Plus, RefreshCw, TrendingUp, TrendingDown, CalendarClock, Pencil } from 'lucide-react';
 import { useFinance } from '@/lib/finance';
 import { FIXED_KINDS, kindInfo, schedule, valueAt } from '@/lib/fixed';
 import { savePrice } from '@/lib/investActions';
-import { dayLabel, money, moneyCompact, parseAmount, today } from '@/lib/format';
+import { dayLabel, money, moneyCompact, parseAmount, timeAgo, today } from '@/lib/format';
+import { refreshDse, useDse, type DseState } from '@/lib/dse';
 import { addDays } from '@/lib/dates';
 import { usePrefs } from '@/state/prefs';
 import { Button, Card, EmptyState, IconBadge, Input, PageHeader, Segmented, Sheet, Skeleton, cx } from '@/components/ui';
@@ -30,6 +31,18 @@ export default function Investments() {
   const [fixedId, setFixedId] = useState<string | null>(null);
   const [prices, setPrices] = useState(false);
   const t0 = today();
+  const dse = useDse();
+  const heldKey = f.held.map((h) => h.instrument.symbol).join(',');
+  useEffect(() => { if (heldKey) void refreshDse(); }, [heldKey]);
+  const todayChange = useMemo(() => {
+    let d = 0, base = 0;
+    for (const h of f.held) {
+      const q = dse.quotes[h.instrument.symbol.toUpperCase()];
+      if (!q || !(q.ycp > 0) || Math.abs(q.price - h.price) > 0.005) continue;
+      d += h.qty * (q.price - q.ycp); base += h.qty * q.ycp;
+    }
+    return base ? { amount: d, pct: (d / base) * 100 } : null;
+  }, [f.held, dse.quotes]);
 
   const pnl = f.stocksValue - f.stocksCost;
   const realized = useMemo(() => [...f.holdings.values()].reduce((s, h) => s + h.realized, 0), [f.holdings]);
@@ -147,9 +160,19 @@ export default function Investments() {
             <Card><EmptyState icon="LineChart" title="No shares yet" text="Record a buy or an IPO allotment. Hishab works out your average cost, profit and loss." action={<Button onClick={() => setTrade({ open: true, editing: null })}><Plus size={16} /> Record a buy</Button>} /></Card>
           ) : (
             <Card className="p-2">
-              <div className="flex items-center justify-between px-2 py-1">
-                <span className="text-xs text-slate-500">{f.held.length} holdings · prices you entered</span>
-                <Button size="sm" variant="ghost" onClick={() => setPrices(true)}><RefreshCw size={14} /> Update prices</Button>
+              <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1 px-2 py-1">
+                <div className="min-w-0 text-xs">
+                  <DseLine dse={dse} />
+                  {todayChange && (
+                    <span className={cx('tabular ml-1 font-medium', todayChange.amount >= 0 ? 'text-emerald-600 dark:text-emerald-400' : 'text-rose-600 dark:text-rose-400')}>
+                      · today {money(todayChange.amount, { hide, sign: true, decimals: false })} ({todayChange.pct >= 0 ? '+' : '−'}{Math.abs(todayChange.pct).toFixed(2)}%)
+                    </span>
+                  )}
+                </div>
+                <div className="flex gap-1">
+                  {dse.status !== 'off' && <Button size="sm" variant="ghost" aria-label="Refresh DSE prices" disabled={dse.status === 'loading'} onClick={() => void refreshDse({ force: true })}><RefreshCw size={14} className={dse.status === 'loading' ? 'animate-spin' : ''} /> DSE</Button>}
+                  <Button size="sm" variant="ghost" onClick={() => setPrices(true)}><Pencil size={14} /> Type prices</Button>
+                </div>
               </div>
               {f.held.map((h, i) => {
                 const up = h.unrealized >= 0;
@@ -159,7 +182,16 @@ export default function Investments() {
                     <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-indigo-50 text-[11px] font-bold text-indigo-700 dark:bg-indigo-500/10 dark:text-indigo-300">{h.instrument.symbol.slice(0, 4)}</span>
                     <div className="min-w-0 flex-1">
                       <div className="truncate font-medium">{h.instrument.symbol}</div>
-                      <div className="tabular truncate text-xs text-slate-500">{h.qty} @ {money(h.avgCost)} · now {money(h.price)}{!h.hasPrice && ' (cost)'}</div>
+                      <div className="tabular truncate text-xs text-slate-500">{h.qty} @ {money(h.avgCost)}</div>
+                      <div className="tabular truncate text-xs text-slate-500">
+                        now {money(h.price)}{!h.hasPrice && ' (cost)'}
+                        {(() => {
+                          const q = dse.quotes[h.instrument.symbol.toUpperCase()];
+                          if (!q || !(q.ycp > 0) || Math.abs(q.price - h.price) > 0.005) return null;
+                          const pct = ((q.price - q.ycp) / q.ycp) * 100;
+                          return <span className={pct > 0.004 ? 'text-emerald-600 dark:text-emerald-400' : pct < -0.004 ? 'text-rose-600 dark:text-rose-400' : ''}> · {pct >= 0 ? '+' : '−'}{Math.abs(pct).toFixed(1)}% today</span>;
+                        })()}
+                      </div>
                     </div>
                     <div className="text-right">
                       <div className="tabular font-semibold">{money(h.marketValue, { hide, decimals: false })}</div>
@@ -264,6 +296,19 @@ function Stat({ label, value, tone }: { label: string; value: string; tone?: 'go
   );
 }
 
+/** Where the prices come from, and how fresh they are. */
+function DseLine({ dse }: { dse: DseState }) {
+  const when = dse.tradeTime.replace(/, \d{4} at/, ',');
+  switch (dse.status) {
+    case 'off': return <span className="text-slate-500">Prices you typed</span>;
+    case 'old-helper': return <span className="font-medium text-amber-600 dark:text-amber-400" title="Paste the new apps-script/TokenBroker.gs and deploy a new version (README, Part D)">Update the Hishab helper to get DSE prices</span>;
+    case 'loading': return <span className="text-slate-500">Getting DSE prices…</span>;
+    case 'error': return <span className="text-amber-600 dark:text-amber-400" title={dse.error}>DSE unavailable{dse.at ? ` · prices from ${timeAgo(dse.at)}` : ''}</span>;
+    case 'ok': return <span className="text-slate-500">{dse.isOpen ? `DSE live · ${timeAgo(dse.at)}` : `DSE${when ? ` · ${when}` : ''}`}</span>;
+    default: return <span className="text-slate-500">DSE prices</span>;
+  }
+}
+
 function PriceSheet({ open, onClose }: { open: boolean; onClose(): void }) {
   const f = useFinance();
   const toast = useToast();
@@ -279,7 +324,7 @@ function PriceSheet({ open, onClose }: { open: boolean; onClose(): void }) {
   }
   return (
     <Sheet open={open} onClose={onClose} title="Today's prices" footer={<Button size="lg" className="w-full" onClick={save}>Save prices</Button>}>
-      <p className="mb-4 text-sm text-slate-500">Type the latest price (LTP) from your broker app or the DSE website. Leave blank to keep the old one.</p>
+      <p className="mb-4 text-sm text-slate-500">Hishab gets prices from DSE by itself. Type one only to correct it (or for a share DSE doesn't list): your price counts for today. Leave blank to keep the current one.</p>
       <div className="space-y-2">
         {f.held.map((h) => (
           <div key={h.instrument.id} className="flex items-center gap-3">

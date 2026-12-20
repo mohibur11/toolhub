@@ -112,7 +112,7 @@ export function EmiForm({ open, onClose, editing, presetParty }: { open: boolean
         </div>
         <div className="grid grid-cols-2 gap-3">
           <Field label="Price"><AmountInput value={principal} onChange={(v) => setPrincipal(v)} placeholder="৳ 0" className="text-lg font-semibold" /></Field>
-          <Field label="Bought on"><Input type="date" value={purchaseDate} onChange={(e) => { setPurchaseDate(e.target.value); if (e.target.value) setFirstDue(addMonths(e.target.value, 1)); }} /></Field>
+          <Field label="Bought on" hint={purchaseDate > today() ? 'This date is in the future: use the day you bought it' : undefined}><Input type="date" value={purchaseDate} onChange={(e) => { setPurchaseDate(e.target.value); if (e.target.value) setFirstDue(addMonths(e.target.value, 1)); }} /></Field>
         </div>
         <div>
           <span className="mb-2 block text-xs font-medium uppercase tracking-wide text-slate-500 dark:text-slate-400">Months</span>

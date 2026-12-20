@@ -8,6 +8,7 @@ import { TransactionForm } from './TransactionForm';
 import { SyncIndicator } from './SyncIndicator';
 import { IconButton, Sheet, cx } from './ui';
 import { useAuth } from '@/state/auth';
+import { refreshDse } from '@/lib/dse';
 import { usePrefs } from '@/state/prefs';
 import type { Transaction, TxType } from '@/lib/schema';
 
@@ -64,6 +65,16 @@ export function Layout() {
     document.addEventListener('visibilitychange', onVis);
     return () => { clearTimeout(t); document.removeEventListener('visibilitychange', onVis); };
   }, [toast]);
+
+  // share prices from DSE: checked every minute while open; refreshDse decides if it's time (5 min trading, hourly otherwise)
+  useEffect(() => {
+    const run = () => { if (document.visibilityState === 'visible') void refreshDse(); };
+    const t = setTimeout(run, 1500);
+    const iv = setInterval(run, 60_000);
+    document.addEventListener('visibilitychange', run);
+    window.addEventListener('online', run);
+    return () => { clearTimeout(t); clearInterval(iv); document.removeEventListener('visibilitychange', run); window.removeEventListener('online', run); };
+  }, []);
 
   return (
     <QuickCtx.Provider value={{ openTx }}>
