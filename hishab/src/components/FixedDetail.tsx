@@ -64,7 +64,7 @@ export function FixedDetail({ id, onClose, onEdit }: { id: string | null; onClos
   return (
     <Sheet open={!!id} onClose={() => { setMarking(null); setClosing(false); onClose(); }} title={fi.name}>
       <div className="space-y-5">
-        <p className="-mt-2 text-sm text-slate-500">{[k.label !== fi.name ? k.label : '', fi.institution, fi.certificateNo && `No. ${fi.certificateNo}`].filter(Boolean).join(' · ')}</p>
+        <p className="text-sm text-slate-500">{[k.label !== fi.name ? k.label : '', fi.institution, fi.certificateNo && `No. ${fi.certificateNo}`].filter(Boolean).join(' · ')}</p>
 
         <div className="rounded-2xl bg-gradient-to-br from-teal-600 to-emerald-700 p-5 text-white">
           <p className="text-sm text-white/80">{closed ? `Closed ${dayLabel(fi.closedDate)}` : fi.kind === 'dps' ? `Deposited · ${dpsInstallmentsBy(fi, t0)} installments` : 'Invested'}</p>

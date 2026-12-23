@@ -42,7 +42,7 @@ export function EmiDetail({ id, onClose, onEdit, onPay }: { id: string | null; o
     <Sheet open={!!id} onClose={() => { setSettling(false); onClose(); }} title={e.item}
       footer={other && pos.outstanding > 0 ? <Button size="lg" className="w-full" onClick={() => onPay(e.forWhom, e.id)}>Record payment from {e.forWhom}</Button> : undefined}>
       <div className="space-y-5">
-        <p className="-mt-2 text-sm text-slate-500">{[card?.name, e.merchant, dayLabel(e.purchaseDate), other && `for ${e.forWhom}`].filter(Boolean).join(' · ')}</p>
+        <p className="text-sm text-slate-500">{[card?.name, e.merchant, dayLabel(e.purchaseDate), other && `for ${e.forWhom}`].filter(Boolean).join(' · ')}</p>
 
         <div className={cx('rounded-2xl p-5 text-white', other ? 'bg-gradient-to-br from-violet-600 to-fuchsia-700' : 'bg-gradient-to-br from-amber-500 to-orange-600')}>
           <p className="text-sm text-white/80">{e.status === 'settled' ? `Settled early ${dayLabel(e.settledDate)}` : `${pos.billedCount} of ${e.tenure} installments billed`}</p>

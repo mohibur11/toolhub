@@ -106,7 +106,8 @@ export function Sheet({ open, onClose, title, children, footer }: { open: boolea
               <h2 className="text-lg font-semibold">{title}</h2>
               <IconButton label="Close" onClick={onClose}><X size={18} /></IconButton>
             </div>
-            <div className="flex-1 overflow-y-auto px-5 pb-4">{children}</div>
+            {/* pt-1: room for focus rings; nothing inside should pull itself above this edge (it would be clipped) */}
+            <div className="flex-1 overflow-y-auto px-5 pt-1 pb-4">{children}</div>
             {footer && <div className="safe-bottom border-t border-slate-100 px-5 py-3 dark:border-slate-800">{footer}</div>}
           </motion.div>
         </div>

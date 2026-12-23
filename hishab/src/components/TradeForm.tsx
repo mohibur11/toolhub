@@ -3,7 +3,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { Button, Field, Input, Select, Segmented, Sheet } from './ui';
 import { useToast } from './toast';
 import { useFinance } from '@/lib/finance';
-import { ensureInstrument, saveTrade, deleteTrade } from '@/lib/investActions';
+import { cleanSymbol, ensureInstrument, saveTrade, deleteTrade, validSymbol } from '@/lib/investActions';
 import { COMMISSION_KEY, getNum, setNum, SECTORS } from '@/lib/invest';
 import { money, parseAmount, today } from '@/lib/format';
 import type { Trade, TradeSide } from '@/lib/schema';
@@ -60,10 +60,11 @@ export function TradeForm({ open, onClose, editing, preset }: { open: boolean; o
 
   async function save() {
     if (!symbol.trim()) return setErr('Enter the company code, e.g. BRACBANK');
+    if (!validSymbol(cleanSymbol(symbol))) return setErr('Use the trading code as DSE lists it: letters and digits, no spaces or quotes (e.g. GP, BRACBANK)');
     if (!q || q <= 0) return setErr('Enter the number of shares');
     if (!p || p <= 0) return setErr('Enter the price per share');
     if (side === 'sell' && holding && !editing && q > holding.qty) return setErr(`You hold only ${holding.qty} shares`);
-    const ins = await ensureInstrument(symbol, { name: name.trim(), sector });
+    const ins = await ensureInstrument(cleanSymbol(symbol), { name: name.trim(), sector });
     await saveTrade({ ...(editing ? { id: editing.id } : {}), side, instrumentId: ins.id, accountId, date, qty: q, price: p, commission: c, otherFees: o, note: note.trim() });
     if (commTouched && side !== 'ipo' && q * p > 0 && c > 0) setNum(COMMISSION_KEY, Math.round((c / (q * p)) * 10000) / 100);
     toast({ message: `${side === 'sell' ? 'Sold' : side === 'ipo' ? 'IPO allotment' : side === 'right' ? 'Right shares' : 'Bought'} ${q} ${ins.symbol}` });
