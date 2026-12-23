@@ -22,7 +22,8 @@ Live (once published): `https://mohibur11.github.io/toolhub/tools/hishab/`
   total spent / received for the month or all time
 - **Loans & lent money:** who owes you, whom you owe, repayments, interest, due dates, WhatsApp reminders
 - **Shares (DSE/CSE):** buy / sell / IPO / right, average cost with commission, realised and unrealised profit and loss,
-  cash and stock (bonus) dividends with tax at source, sector split
+  cash and stock (bonus) dividends with tax at source, sector split. Edit a share's trading code, company name, sector
+  and exchange any time; changing the code to one you already have merges the two (trades, dividends, prices)
 - **DSE prices by themselves:** the helper copies DSE's price file into a sheet every 10 minutes while DSE trades
   (Part D, D8) and Hishab picks it up; the close after the bell; today's change per share; each day's price saved, so
   net worth over time uses real prices. A price you type wins for that day. Shares DSE doesn't list keep typed prices

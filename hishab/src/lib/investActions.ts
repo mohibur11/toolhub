@@ -1,7 +1,7 @@
 import { table } from './db';
 import { upsert, softDelete, restore } from './repo';
 import { categoryId } from './categories';
-import type { Dividend, FixedIncome, FixedPayout, Instrument, Price, Trade, Transaction } from './schema';
+import type { BaseRow, Dividend, FixedIncome, FixedPayout, Instrument, Price, Trade, Transaction } from './schema';
 import type { ScheduledPayout } from './fixed';
 
 const txBase = { toAccountId: '', tags: '', attachmentUrl: '', recurringId: '' };
@@ -94,3 +94,68 @@ export async function deleteFixed(fi: FixedIncome, payouts: FixedPayout[]) {
     for (const p of mine) { await restore('fixedIncomePayouts', p.id); if (p.transactionId) await restore('transactions', p.transactionId); }
   };
 }
+
+/* ── Editing a share's details ───────────────────────────────────── */
+
+export interface InstrumentPatch { symbol: string; name: string; sector: string; exchange: string }
+
+/** DSE/CSE trading codes: letters, digits and & . - (e.g. 1JANATAMF, BATBC, BEXGSUKUK). */
+export const cleanSymbol = (s: string) => s.trim().toUpperCase().replace(/\s+/g, '');
+export const validSymbol = (s: string) => /^[A-Z0-9][A-Z0-9&.\-]{0,19}$/.test(s);
+
+const live = async <T extends { deleted: boolean }>(t: 'trades' | 'dividends' | 'prices' | 'instruments' | 'transactions') => (await table<T & BaseRow>(t).toArray()).filter((r) => !r.deleted);
+
+/** Dividend entries in Activity carry the code as payee and in the note: keep them in step with a new code. */
+async function renameDividendEntries(instrumentId: string, from: string, to: string) {
+  if (from === to) return;
+  const divIds = new Set((await live<Dividend>('dividends')).filter((d) => d.instrumentId === instrumentId).map((d) => d.id));
+  const word = new RegExp(`\\b${from.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\b`, 'g');
+  for (const t of await live<Transaction>('transactions')) {
+    if (t.refType !== 'dividend' || !divIds.has(t.refId)) continue;
+    await upsert<Transaction>('transactions', { id: t.id, payee: t.payee === from ? to : t.payee, note: t.note.replace(word, to) });
+  }
+}
+
+/**
+ * Save new details. When the new code belongs to another share already, nothing is saved and that share is
+ * returned as `conflict` (the caller can offer mergeInstrument).
+ */
+export async function updateInstrument(id: string, p: InstrumentPatch): Promise<{ ok: true } | { conflict: Instrument } | { error: string }> {
+  const symbol = cleanSymbol(p.symbol);
+  if (!validSymbol(symbol)) return { error: 'Use the trading code as DSE lists it: letters and digits, no spaces (e.g. SQURPHARMA)' };
+  const all = await live<Instrument>('instruments');
+  const me = all.find((i) => i.id === id);
+  if (!me) return { error: 'This share was removed' };
+  const other = all.find((i) => i.id !== id && i.symbol === symbol);
+  if (other) return { conflict: other };
+  await upsert<Instrument>('instruments', { id, symbol, name: p.name.trim(), sector: p.sector, exchange: p.exchange || me.exchange || 'DSE' });
+  await renameDividendEntries(id, me.symbol, symbol);
+  return { ok: true };
+}
+
+/** Move one share's trades, dividends and prices into another (a duplicate made by a typo), then remove it. */
+export async function mergeInstrument(fromId: string, intoId: string, p?: Partial<InstrumentPatch>) {
+  const all = await live<Instrument>('instruments');
+  const from = all.find((i) => i.id === fromId), into = all.find((i) => i.id === intoId);
+  if (!from || !into || fromId === intoId) return null;
+  const moved = { trades: 0, dividends: 0, prices: 0 };
+  for (const t of (await live<Trade>('trades')).filter((x) => x.instrumentId === fromId)) { await upsert<Trade>('trades', { id: t.id, instrumentId: intoId }); moved.trades++; }
+  for (const d of (await live<Dividend>('dividends')).filter((x) => x.instrumentId === fromId)) { await upsert<Dividend>('dividends', { id: d.id, instrumentId: intoId }); moved.dividends++; }
+  await renameDividendEntries(intoId, from.symbol, into.symbol);
+  const prices = await live<Price>('prices');
+  const taken = new Set(prices.filter((x) => x.instrumentId === intoId).map((x) => x.date));
+  for (const px of prices.filter((x) => x.instrumentId === fromId)) {
+    // one price per share per day: the target's own price for a day wins
+    if (!taken.has(px.date)) { await savePriceRow(intoId, px); moved.prices++; }
+    await softDelete('prices', px.id);
+  }
+  const fill: Partial<Instrument> = {};
+  const name = p?.name?.trim() || from.name, sector = p?.sector || from.sector;
+  if (!into.name && name) fill.name = name;
+  if (!into.sector && sector) fill.sector = sector;
+  if (Object.keys(fill).length) await upsert<Instrument>('instruments', { id: intoId, ...fill });
+  await softDelete('instruments', fromId);
+  return moved;
+}
+const savePriceRow = (instrumentId: string, px: Price) =>
+  upsert<Price>('prices', { id: `px-${instrumentId}-${px.date}`, instrumentId, date: px.date, price: px.price, source: px.source, deleted: false });

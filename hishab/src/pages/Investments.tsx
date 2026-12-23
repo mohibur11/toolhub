@@ -181,7 +181,7 @@ export default function Investments() {
                     onClick={() => setStock(h.instrument.id)} className="flex w-full items-center gap-3 rounded-xl px-2 py-3 text-left transition hover:bg-slate-50 dark:hover:bg-slate-800/60">
                     <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-indigo-50 text-[11px] font-bold text-indigo-700 dark:bg-indigo-500/10 dark:text-indigo-300">{h.instrument.symbol.slice(0, 4)}</span>
                     <div className="min-w-0 flex-1">
-                      <div className="truncate font-medium">{h.instrument.symbol}</div>
+                      <div className="truncate font-medium">{h.instrument.symbol}{h.instrument.name && <span className="font-normal text-slate-400"> · {h.instrument.name}</span>}</div>
                       <div className="tabular truncate text-xs text-slate-500">{h.qty} @ {money(h.avgCost)}</div>
                       <div className="tabular truncate text-xs text-slate-500">
                         now {money(h.price)}{!h.hasPrice && ' (cost)'}
@@ -209,7 +209,7 @@ export default function Investments() {
               <h3 className="px-2 py-1 text-xs font-medium uppercase tracking-wide text-slate-500">Sold out</h3>
               {sold.map((h) => (
                 <button key={h.instrument.id} onClick={() => setStock(h.instrument.id)} className="flex w-full items-center gap-3 rounded-xl px-2 py-2.5 text-left hover:bg-slate-50 dark:hover:bg-slate-800/60">
-                  <span className="flex-1 text-sm font-medium">{h.instrument.symbol}</span>
+                  <span className="min-w-0 flex-1 truncate text-sm font-medium">{h.instrument.symbol}{h.instrument.name && <span className="font-normal text-slate-400"> · {h.instrument.name}</span>}</span>
                   <span className={cx('tabular text-sm font-medium', h.realized >= 0 ? 'text-emerald-600 dark:text-emerald-400' : 'text-rose-600 dark:text-rose-400')}>{money(h.realized, { hide, sign: true, decimals: false })}</span>
                 </button>
               ))}

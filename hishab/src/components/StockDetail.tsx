@@ -1,12 +1,14 @@
 import { useState } from 'react';
-import { Check, Pencil } from 'lucide-react';
-import { Button, Input, Sheet, cx } from './ui';
+import { Check, Pencil, X } from 'lucide-react';
+import { Button, Field, IconButton, Input, Select, Sheet, cx } from './ui';
 import { useToast } from './toast';
 import { useFinance } from '@/lib/finance';
-import { savePrice } from '@/lib/investActions';
+import { cleanSymbol, mergeInstrument, savePrice, updateInstrument } from '@/lib/investActions';
+import { SECTORS } from '@/lib/invest';
+import { refreshDse } from '@/lib/dse';
 import { dayLabel, money, parseAmount, today } from '@/lib/format';
 import { usePrefs } from '@/state/prefs';
-import type { Dividend, Trade, TradeSide } from '@/lib/schema';
+import type { Dividend, Instrument, Trade, TradeSide } from '@/lib/schema';
 
 export function StockDetail({ instrumentId, onClose, onTrade, onEditTrade, onDividend, onEditDividend }: {
   instrumentId: string | null; onClose(): void; onTrade(side: TradeSide, symbol: string): void; onEditTrade(t: Trade): void;
@@ -17,10 +19,33 @@ export function StockDetail({ instrumentId, onClose, onTrade, onEditTrade, onDiv
   const toast = useToast();
   const [editPrice, setEditPrice] = useState(false);
   const [px, setPx] = useState('');
+  // editing the share's own details (code, name, sector, exchange)
+  const [info, setInfo] = useState<{ symbol: string; name: string; sector: string; exchange: string } | null>(null);
+  const [conflict, setConflict] = useState<Instrument | null>(null);
+  const [err, setErr] = useState('');
   const h = instrumentId ? f.holdings.get(instrumentId) : undefined;
   if (!h) return <Sheet open={false} onClose={onClose} title="">{null}</Sheet>;
   const ins = h.instrument;
   const up = h.unrealized >= 0;
+  const close = () => { setEditPrice(false); setInfo(null); setConflict(null); setErr(''); onClose(); };
+
+  async function saveInfo() {
+    if (!info) return;
+    setErr('');
+    const r = await updateInstrument(ins.id, info);
+    if ('error' in r) return setErr(r.error);
+    if ('conflict' in r) return setConflict(r.conflict);
+    const renamed = cleanSymbol(info.symbol) !== ins.symbol;
+    toast({ message: renamed ? `${ins.symbol} is now ${cleanSymbol(info.symbol)}` : 'Share details saved' });
+    setInfo(null);
+    if (renamed) void refreshDse(); // the new code may have a DSE price
+  }
+  async function merge() {
+    if (!conflict || !info) return;
+    const moved = await mergeInstrument(ins.id, conflict.id, info);
+    toast({ message: moved ? `Moved ${moved.trades} trade${moved.trades === 1 ? '' : 's'}${moved.dividends ? ` and ${moved.dividends} dividend${moved.dividends === 1 ? '' : 's'}` : ''} into ${conflict.symbol}` : 'Nothing to move' });
+    close();
+  }
 
   async function savePx() {
     const v = parseAmount(px);
@@ -31,14 +56,36 @@ export function StockDetail({ instrumentId, onClose, onTrade, onEditTrade, onDiv
   }
 
   return (
-    <Sheet open={!!instrumentId} onClose={() => { setEditPrice(false); onClose(); }} title={ins.symbol}
+    <Sheet open={!!instrumentId} onClose={close} title={ins.symbol}
       footer={<div className="grid grid-cols-3 gap-2">
         <Button variant="secondary" onClick={() => onTrade('buy', ins.symbol)}>Buy</Button>
         <Button variant="secondary" onClick={() => onTrade('sell', ins.symbol)} disabled={!h.qty}>Sell</Button>
         <Button variant="secondary" onClick={() => onDividend(ins.id)}>Dividend</Button>
       </div>}>
       <div className="space-y-5">
-        <p className="-mt-2 text-sm text-slate-500">{[ins.name, ins.sector, ins.exchange].filter(Boolean).join(' · ')}</p>
+        {info ? (
+          <form onSubmit={(e) => { e.preventDefault(); void saveInfo(); }} className="space-y-3 rounded-2xl bg-slate-50 p-4 ring-1 ring-slate-200 dark:bg-slate-800/50 dark:ring-slate-700">
+            <div className="flex items-center justify-between"><span className="text-sm font-semibold">Share details</span><IconButton label="Cancel editing" onClick={() => { setInfo(null); setConflict(null); setErr(''); }}><X size={16} /></IconButton></div>
+            <div className="grid grid-cols-2 gap-3">
+              <Field label="Trading code" hint="As DSE lists it"><Input autoFocus value={info.symbol} autoCapitalize="characters" onChange={(e) => { setConflict(null); setInfo({ ...info, symbol: e.target.value.toUpperCase() }); }} /></Field>
+              <Field label="Exchange"><Select value={info.exchange} onChange={(e) => setInfo({ ...info, exchange: e.target.value })}><option>DSE</option><option>CSE</option></Select></Field>
+            </div>
+            <Field label="Company name"><Input value={info.name} onChange={(e) => setInfo({ ...info, name: e.target.value })} placeholder="e.g. Square Pharmaceuticals PLC" /></Field>
+            <Field label="Sector"><Select value={info.sector} onChange={(e) => setInfo({ ...info, sector: e.target.value })}><option value="">—</option>{[...new Set([...SECTORS, info.sector].filter(Boolean))].map((s) => <option key={s}>{s}</option>)}</Select></Field>
+            {conflict ? (
+              <div className="rounded-xl bg-amber-50 p-3 text-sm ring-1 ring-amber-200 dark:bg-amber-500/10 dark:ring-amber-500/30">
+                <p><b>{conflict.symbol}</b> is already one of your shares{(() => { const c = f.holdings.get(conflict.id); return c?.qty ? ` (${c.qty} held)` : ''; })()}. Move {ins.symbol}'s {h.trades.length} trade{h.trades.length === 1 ? '' : 's'}{h.dividends.length ? `, ${h.dividends.length} dividend${h.dividends.length === 1 ? '' : 's'}` : ''} and saved prices into it? {ins.symbol} is then removed.</p>
+                <div className="mt-2 flex gap-2"><Button type="button" size="sm" onClick={() => void merge()}>Move into {conflict.symbol}</Button><Button type="button" size="sm" variant="secondary" onClick={() => setConflict(null)}>Cancel</Button></div>
+              </div>
+            ) : <Button type="submit" className="w-full">Save details</Button>}
+            {err && <p className="text-sm font-medium text-rose-600">{err}</p>}
+          </form>
+        ) : (
+          <div className="-mt-2 flex items-center gap-2">
+            <p className="min-w-0 flex-1 truncate text-sm text-slate-500">{[ins.name, ins.sector, ins.exchange].filter(Boolean).join(' · ') || 'No company name yet'}</p>
+            <button className="flex shrink-0 items-center gap-1 text-sm font-medium text-brand-600 dark:text-brand-400" onClick={() => { setErr(''); setConflict(null); setInfo({ symbol: ins.symbol, name: ins.name, sector: ins.sector, exchange: ins.exchange || 'DSE' }); }}><Pencil size={13} /> Edit details</button>
+          </div>
+        )}
 
         <div className="rounded-2xl bg-slate-50 p-4 dark:bg-slate-800/50">
           <div className="flex items-end justify-between">
